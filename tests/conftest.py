@@ -24,6 +24,7 @@ if Path(_data).resolve() == (ROOT / "data").resolve():
 os.environ["PANTHEON_DATA_DIR"] = _data
 # No test reaches a real Fortuna either; a test that wants one fakes services.fortuna.choose.
 os.environ["FORTUNA"] = "off"
+os.environ["MUSIC_WATCH"] = "off"        # no test starts the library watcher (#149)
 
 
 def pytest_sessionstart(session):

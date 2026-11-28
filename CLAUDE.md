@@ -922,6 +922,12 @@ gestures) · ✅ **desktop mode** · ✅ multi-user · ✅ Mira seeded into new 
     player's lookups by id), because `item.id` changes when Orpheus rebuilds `library.db`. An old
     id-keyed file is re-keyed on the next build without being measured again. How new music gets
     measured (Orpheus `changed_at`, the library watcher, play-before-measured): `docs/tempo.md`.
+    **The library watcher** (#149, `services/skills/music_watch.py`): every 5 min the server reads
+    Orpheus's `/api/v1/libraries`. When a music library's (`changed_at`, track count) moves, or on
+    the first look after a start, it rebuilds the catalog and then measures the new tracks.
+    What it saw last is in `<library>/music_watch.json`, saved only after the build worked.
+    An Orpheus without `changed_at` falls back to the 6 h timer. Tests set `MUSIC_WATCH=off`.
+    The tempo build now rebuilds a stale catalog first, instead of reading it as it was.
   - A failure turns Fortuna off for 60 s; it is never an error. Tests set `FORTUNA=off`.
   - Each turn logs `[turn] <session> <s>: …` with where the time went.
   - **The memory gate:** `assistant_memory.worth_reading` leaves out of extraction the user turns

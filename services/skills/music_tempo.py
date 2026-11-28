@@ -358,9 +358,21 @@ def annotate(root: Path, queue: list[dict]) -> list[dict]:
     return queue
 
 
-async def build(root: Path, st: dict) -> dict:
-    """Measure every music track not measured yet; forget tracks no longer on a music album."""
-    cat = music_catalog.load(root) or await music_catalog.build(root, st)
+def _catalog_stale(cat: dict) -> bool:
+    return not cat or time.time() - float(cat.get("built_at") or 0) >= music_catalog.MAX_AGE_S
+
+
+async def build(root: Path, st: dict, fresh_catalog: bool = False) -> dict:
+    """Measure every music track not measured yet; forget tracks no longer on a music album.
+    The album catalog is rebuilt first when it is stale, or when asked (the library watcher
+    saw Orpheus change, #149): read as it was, it used to hide new albums for good."""
+    cat = music_catalog.load(root)
+    if fresh_catalog or _catalog_stale(cat):
+        try:
+            cat = await music_catalog.build(root, st)
+        except om.OrpheusError:
+            if not cat:
+                raise
     cache = load(root)
     keyed = cache.get("format") == FORMAT
     tracks: dict = dict(cache.get("tracks") or {}) if keyed else {}
@@ -400,6 +412,18 @@ async def build(root: Path, st: dict) -> dict:
     print(f"[music] tempo: {sum(1 for v in tracks.values() if v.get('bpm'))} of {len(tracks)} tracks "
           f"({measured} measured now)", flush=True)
     return out
+
+
+async def build_now(root: Path, st: dict, fresh_catalog: bool = False) -> dict | None:
+    """``build``, unless one is already running for this library (None then)."""
+    key = str(root)
+    if key in _building:
+        return None
+    _building.add(key)
+    try:
+        return await build(root, st, fresh_catalog=fresh_catalog)
+    finally:
+        _building.discard(key)
 
 
 def refresh_soon(root: Path, st: dict) -> None:
