@@ -237,7 +237,10 @@ def build_web_app():
     async def lifespan(app_):
         async with base_lifespan(app_) as state:
             main.start_sweep_catchup()      # chats a restart left unswept (main.py)
+            from services.skills import music_watch
+            music_watch.start()             # new music gets a tempo (#149, docs/tempo.md)
             yield state
+            music_watch.stop()
         await main._shutdown()
 
     application.router.lifespan_context = lifespan

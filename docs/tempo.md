@@ -80,7 +80,9 @@ a minute after it was added dances within about a second.
    On a copy of amd-halo's cache (2026-11-28) all 917 entries were re-keyed and 0 were measured again.
    The same build found 25 tracks already in Orpheus that had never been measured, which is
    problem 1 above.
-3. **C2** (#149): library watcher; the tempo build refreshes a stale catalog.
+3. **C2** (#149): library watcher (`services/skills/music_watch.py`, started in `service.py`'s lifespan,
+   `MUSIC_WATCH=off` turns it off; what it saw last is kept in `<library>/music_watch.json`). The tempo
+   build refreshes a stale catalog. The first look after a start always builds once.
 4. **C3** (#150): the track being played is measured first.
 5. **Live check** (#151): copy an album to the NAS, rescan in Orpheus, and within 5 min "Mira, play
    <it>" dances on predator with the Dance switch on.
