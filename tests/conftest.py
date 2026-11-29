@@ -82,3 +82,4 @@ def _no_background_tempo(monkeypatch):
     from services.skills import music_tempo
 
     monkeypatch.setattr(music_tempo, "refresh_soon", lambda root, st: None)
+    monkeypatch.setattr(music_tempo, "measure_first_soon", lambda root, st, queue: None)

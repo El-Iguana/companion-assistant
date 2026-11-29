@@ -281,6 +281,15 @@ def tempo_ids(queue: "Queue") -> list:
     return [e["id"] for e in near if "bpm" not in e and not e.get("_tempo_asked")]
 
 
+BEATS_AGAIN_S = 2.0                       # a track not measured yet is, right then (#150)
+BEATS_TRIES = 5                           # ~10 s; then the next start asks again
+
+
+def ask_beats_again(tries: int) -> bool:
+    """After an ask that found no beats (the ``tries``-th repeat): ask once more?"""
+    return tries < BEATS_TRIES
+
+
 def dance_bpm(enabled: bool, status: str, item: Optional[dict], prev: Optional[float]) -> Optional[float]:
     """The tempo she should dance at now, or None (still). Between tracks (loading) she keeps
     going rather than stop and start again; paused, stopped, or a track with no tempo: still."""

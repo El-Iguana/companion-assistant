@@ -63,10 +63,20 @@ has tempos.
 
 ### Cantinero: play-before-measured (C3)
 
-When a queue is sent and its first track has no entry, that track is measured at once (~0.7 s,
-in the background, ahead of the build). The player already asks for the beats of the track it
-starts, and it asks again on `tempo:updated` if the first ask found nothing. So even a song played
-a minute after it was added dances within about a second.
+When a queue is sent and its first track has no entry, that track is measured at once, in the
+background, ahead of the build (`music_tempo.measure_first_soon`). It is measured only if its
+album (`album_id`, Orpheus's `parent_id`) is a music album in the catalog. An album the catalog
+doesn't know yet is left to the build, which asks Fortuna first. A build running at the same time
+keeps the track and doesn't measure it again.
+
+The player asks for the beats of the track it starts. If none are there yet, it asks again every
+2 s, up to 5 times, while that track is still playing (`musiccore.ask_beats_again`). This replaces
+the `tempo:updated` message in #150: asking again needs no new message through the resident.
+Measured against Homelab's Orpheus (2026-11-28): 0.8 s for one track, so a song played a minute
+after it was added dances within about 2 s.
+
+A play from the player's own library browser doesn't go through the server's queue, so its first
+track waits for the build, as before.
 
 ### Never
 
@@ -83,6 +93,7 @@ a minute after it was added dances within about a second.
 3. **C2** (#149): library watcher (`services/skills/music_watch.py`, started in `service.py`'s lifespan,
    `MUSIC_WATCH=off` turns it off; what it saw last is kept in `<library>/music_watch.json`). The tempo
    build refreshes a stale catalog. The first look after a start always builds once.
-4. **C3** (#150): the track being played is measured first.
+4. **C3** (#150): the track being played is measured first, and the player asks for its beats
+   again until they are there.
 5. **Live check** (#151): copy an album to the NAS, rescan in Orpheus, and within 5 min "Mira, play
    <it>" dances on predator with the Dance switch on.

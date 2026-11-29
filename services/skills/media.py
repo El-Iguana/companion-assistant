@@ -392,7 +392,8 @@ async def _connect(ctx: SkillContext, args: dict) -> dict:
 
 def _with_tempo(ctx: SkillContext, st: dict, queue: list[dict]) -> list[dict]:
     """Music tracks carry their ``bpm`` when it's known (#114); measuring the rest goes on in
-    the background. Spoken word never has one."""
+    the background, the first track ahead of the others (#150). Spoken word never has one."""
+    music_tempo.measure_first_soon(ctx.root, st, queue)
     music_tempo.refresh_soon(ctx.root, st)
     return music_tempo.annotate(ctx.root, queue)
 

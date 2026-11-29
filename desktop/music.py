@@ -463,9 +463,11 @@ class MusicPlayer:
                     e["bpm"] = tempo[str(e["id"])]
         self.http.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, None, fin, None)
 
-    def _ask_beats(self, item: dict):
-        """This track's beat times (#124), so she dances on them: asked once, when it starts."""
-        if item.get("_beats_asked"):
+    def _ask_beats(self, item: dict, tries: int = 0):
+        """This track's beat times (#124), so she dances on them: asked when it starts. A track
+        not measured yet is being measured right then (#150, ~1 s), so it's asked again a few
+        times while it is still the one playing."""
+        if item.get("_beats_asked") and not tries:
             return
         item["_beats_asked"] = True
         msg = Soup.Message.new("GET", f"{self.resident}/pmedia/music/tempo?ids={item['id']}&beats=1")
@@ -485,7 +487,14 @@ class MusicPlayer:
             bpm = (got.get("tempo") or {}).get(str(item["id"]))
             if bpm:
                 item["bpm"] = bpm
+            if not beats and core.ask_beats_again(tries):
+                GLib.timeout_add(int(core.BEATS_AGAIN_S * 1000), again)
         self.http.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, None, fin, None)
+
+        def again():
+            if self.queue.current is item:
+                self._ask_beats(item, tries + 1)
+            return False
 
     # -- transport -------------------------------------------------------------------------------
 

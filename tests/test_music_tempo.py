@@ -12,6 +12,7 @@ from services.skills import music_catalog, music_tempo as mt
 from services.skills import orpheus_media as om
 
 _REAL_REFRESH_SOON = mt.refresh_soon                 # conftest stubs it out for every test
+_REAL_MEASURE_FIRST_SOON = mt.measure_first_soon      # this one too (#150)
 
 SR = 22050
 
@@ -271,3 +272,75 @@ def test_a_rebuilt_orpheus_library_keeps_each_song_its_own_tempo(tmp_path, monke
     asyncio.run(mt.build(tmp_path, st))
     assert sorted(fetched) == [11, 12]                                 # measured once, at the start
     assert mt.bpm_of(tmp_path, [512, 11]) == {512: before}             # 11 is the song with no beat
+
+
+# --- the track being played is measured first (#150) ------------------------------------------
+
+def test_a_new_song_played_at_once_is_measured_first(tmp_path, monkeypatch):
+    fetched = []
+    _library(tmp_path, monkeypatch, fetched)
+    st = {"url": "http://o", "token": "t"}
+    rec = asyncio.run(mt.measure_one(tmp_path, st, {"id": 11, "identity_key": "track:k11", "album_id": 1}))
+    assert fetched == [11] and abs(rec["bpm"] - 128) <= 2.5
+    assert mt.beats_of(tmp_path, [11])[11] and 11 in mt.bpm_of(tmp_path, [11])   # what the player asks
+    assert asyncio.run(mt.measure_one(tmp_path, st, {"id": 11, "identity_key": "track:k11", "album_id": 1})) is None
+    asyncio.run(mt.build(tmp_path, st))
+    assert sorted(fetched) == [11, 12]                                      # the build didn't measure it again
+
+
+def test_spoken_word_or_an_album_not_checked_yet_is_not_measured_first(tmp_path, monkeypatch):
+    fetched = []
+    _library(tmp_path, monkeypatch, fetched)
+    st = {"url": "http://o", "token": "t"}
+    for entry in ({"id": 21, "identity_key": "track:k21", "album_id": 2},     # the audiobook
+                  {"id": 31, "identity_key": "track:k31", "album_id": 3},     # not in the catalog yet
+                  {"id": 11, "identity_key": "track:k11"}):                   # no album said
+        assert asyncio.run(mt.measure_one(tmp_path, st, entry)) is None
+    assert fetched == []
+
+
+def test_a_build_running_meanwhile_keeps_the_track_measured_first(tmp_path, monkeypatch):
+    fetched = []
+    _library(tmp_path, monkeypatch, fetched)
+    st = {"url": "http://o", "token": "t"}
+    real_expand = om.expand
+
+    async def expand(base, token, *, item_id=None, playlist_id=""):
+        # The play comes in while the build is reading the albums.
+        if not mt._first.get(str(tmp_path)):
+            await mt.measure_one(tmp_path, st, {"id": 12, "identity_key": "track:k12", "album_id": 1, "title": "t12"})
+        return await real_expand(base, token, item_id=item_id)
+    monkeypatch.setattr(om, "expand", expand)
+    asyncio.run(mt.build(tmp_path, st))
+    assert sorted(fetched) == [11, 12]                                 # 12 once, by measure_one
+    assert "track:k12" in mt.load(tmp_path)["tracks"] and mt._first[str(tmp_path)] == {}
+
+
+def test_a_queue_sent_measures_its_first_track_in_the_background(tmp_path, monkeypatch):
+    from services.skills import media
+
+    seen = []
+    monkeypatch.setattr(mt, "measure_first_soon", lambda root, st, queue: seen.append([e["id"] for e in queue]))
+
+    class Ctx:
+        root = tmp_path
+    q = media._with_tempo(Ctx, {"url": "http://o", "token": "t"}, [{"id": 11}, {"id": 12}])
+    assert seen == [[11, 12]] and q == [{"id": 11}, {"id": 12}]
+
+
+def test_the_first_track_is_measured_once_while_asked_twice(tmp_path, monkeypatch):
+    calls = []
+
+    async def one(root, st, entry):
+        calls.append(entry["id"])
+        await asyncio.sleep(0.01)
+
+    async def go():
+        monkeypatch.setattr(mt, "measure_one", one)
+        q = [{"id": 11, "identity_key": "track:k11", "album_id": 1}]
+        _REAL_MEASURE_FIRST_SOON(tmp_path, {}, q)
+        _REAL_MEASURE_FIRST_SOON(tmp_path, {}, q)
+        await asyncio.sleep(0.05)
+        _REAL_MEASURE_FIRST_SOON(tmp_path, {}, [])
+    asyncio.run(go())
+    assert calls == [11]

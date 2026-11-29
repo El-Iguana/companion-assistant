@@ -928,6 +928,10 @@ gestures) · ✅ **desktop mode** · ✅ multi-user · ✅ Mira seeded into new 
     What it saw last is in `<library>/music_watch.json`, saved only after the build worked.
     An Orpheus without `changed_at` falls back to the 6 h timer. Tests set `MUSIC_WATCH=off`.
     The tempo build now rebuilds a stale catalog first, instead of reading it as it was.
+    **First track first** (#150): a queue sent with an unmeasured first track has that track
+    measured at once in the background (`measure_first_soon`, music albums only, by the entry's
+    `album_id`). The player asks for the beats again every 2 s, up to 5 times, until they are there.
+    conftest stubs `measure_first_soon` like `refresh_soon`.
   - A failure turns Fortuna off for 60 s; it is never an error. Tests set `FORTUNA=off`.
   - Each turn logs `[turn] <session> <s>: …` with where the time went.
   - **The memory gate:** `assistant_memory.worth_reading` leaves out of extraction the user turns
