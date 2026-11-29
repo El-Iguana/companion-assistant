@@ -71,3 +71,9 @@ def test_the_dance_chosen_in_settings_rides_along():
         {"bpm": 120.0, "clip": "lambada", "rev": 2}
     assert core.dance_state(True, "playing", song, None, 0, clip="", rev=0) == {"bpm": 120.0}
     assert core.dance_state(False, "playing", song, None, 0, clip="lambada") is None
+
+
+def test_beats_not_there_yet_are_asked_again_for_about_ten_seconds():
+    # #150: a track played before it was measured is measured right then (~1 s).
+    tries = [t for t in range(20) if core.ask_beats_again(t)]
+    assert len(tries) == core.BEATS_TRIES and 8 <= core.BEATS_TRIES * core.BEATS_AGAIN_S <= 15

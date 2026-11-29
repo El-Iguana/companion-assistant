@@ -201,6 +201,7 @@ QUEUE_MAX = 500
 
 def _entry(item: dict, artist: str = "", album: str = "") -> dict:
     return {"id": int(item["id"]), "identity_key": item.get("identity_key") or "",
+            "album_id": item.get("parent_id"),
             "title": item.get("title") or "", "artist": artist, "album": album,
             "artwork_id": item.get("artwork_id"), "duration_ms": item.get("duration_ms")}
 

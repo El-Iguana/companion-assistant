@@ -50,6 +50,7 @@ MAX_BYTES = 200 * 1024 * 1024    # a bigger file is not fetched to be measured
 SKIP_S, TAKE_S = 0.0, 600.0      # the whole track (up to 10 min): beat times are from its start
 SAVE_EVERY = 20
 _building: set = set()
+_first: dict[str, dict] = {}     # library -> {key: entry} measured ahead of a running build (#150)
 
 
 # --- one track -------------------------------------------------------------------------------
@@ -380,9 +381,11 @@ async def build(root: Path, st: dict, fresh_catalog: bool = False) -> dict:
     ids: dict[str, str] = {}
     measured = 0
 
+    first = _first.setdefault(str(root), {})                     # measured first meanwhile
+
     def snapshot() -> dict:
         return {"format": FORMAT, "built_at": cache.get("built_at", 0) if keyed else 0,
-                "tracks": tracks, "ids": dict(ids)}
+                "tracks": {**first, **tracks}, "ids": {**_ids_of(first), **ids}}
     for album in music_catalog.music_albums(cat):
         try:
             queue = await om.expand(st["url"], st["token"], item_id=int(album["id"]))
@@ -394,7 +397,7 @@ async def build(root: Path, st: dict, fresh_catalog: bool = False) -> dict:
             item_id = int(entry["id"])
             key = entry.get("identity_key") or f"id:{item_id}"   # every Orpheus track has one
             ids[str(item_id)] = key
-            rec = tracks.get(key) or by_id.pop(str(item_id), None)   # re-keyed, not re-measured
+            rec = tracks.get(key) or first.get(key) or by_id.pop(str(item_id), None)   # re-keyed, not re-measured
             if rec and rec.get("v") == VERSION:
                 tracks[key] = {**rec, "id": item_id, "album": int(album["id"])}
                 continue
@@ -409,9 +412,69 @@ async def build(root: Path, st: dict, fresh_catalog: bool = False) -> dict:
     tracks = {k: v for k, v in tracks.items() if k in keep}      # an album now spoken, or gone
     out = {"format": FORMAT, "built_at": time.time(), "tracks": tracks, "ids": ids}
     _save(root, out)
+    first.clear()
     print(f"[music] tempo: {sum(1 for v in tracks.values() if v.get('bpm'))} of {len(tracks)} tracks "
           f"({measured} measured now)", flush=True)
     return out
+
+
+def _ids_of(entries: dict) -> dict[str, str]:
+    return {str(v["id"]): k for k, v in entries.items() if v.get("id") is not None}
+
+
+def _is_music_album(root: Path, album_id) -> bool:
+    if album_id is None:
+        return False
+    return any(int(a["id"]) == int(album_id) for a in music_catalog.music_albums(music_catalog.load(root)))
+
+
+async def measure_one(root: Path, st: dict, entry: dict) -> dict | None:
+    """Measure this one queue entry now, if it's music and not measured yet (#150): the first
+    play of a new song dances. Music means its album is a music album in the catalog; an album
+    the catalog doesn't know yet is left to the build, which asks Fortuna first. The entry goes
+    into the file at once (the player asks for it again), and a build running meanwhile keeps it."""
+    item_id, key = entry.get("id"), entry.get("identity_key") or ""
+    if item_id is None or not key or not _is_music_album(root, entry.get("album_id")):
+        return None
+    cache = load(root)
+    if _record(cache, item_id, key).get("v") == VERSION:
+        return None
+    data = await _fetch(st, int(item_id))
+    rec = (await asyncio.to_thread(measure, data) if data else {"bpm": None, "failed": "not fetched"})
+    rec.update(id=int(item_id), album=int(entry["album_id"]))
+    _first.setdefault(str(root), {})[key] = rec
+    cache = load(root)                                           # a build may have saved meanwhile
+    if cache.get("format") == FORMAT:
+        new = {**cache, "tracks": {**(cache.get("tracks") or {}), key: rec},
+               "ids": {**(cache.get("ids") or {}), str(item_id): key}}
+    else:                                                        # before #148: the next build re-keys it
+        new = {**cache, "tracks": {**(cache.get("tracks") or {}), str(item_id): rec}}
+    _save(root, new)
+    print(f"[music] tempo: measured {entry.get('title')!r} first ({rec.get('bpm')})", flush=True)
+    return rec
+
+
+_measuring: set = set()
+
+
+def measure_first_soon(root: Path, st: dict, queue: list[dict]) -> None:
+    """The queue's first track, measured in the background ahead of the build (#150)."""
+    if not queue:
+        return
+    entry = queue[0]
+    tag = f"{root}|{entry.get('identity_key') or entry.get('id')}"
+    if tag in _measuring:
+        return
+    _measuring.add(tag)
+
+    async def run():
+        try:
+            await measure_one(root, st, entry)
+        except Exception as e:                                   # noqa: BLE001 — never an error
+            print(f"[music] tempo not measured first: {e}", flush=True)
+        finally:
+            _measuring.discard(tag)
+    asyncio.ensure_future(run())
 
 
 async def build_now(root: Path, st: dict, fresh_catalog: bool = False) -> dict | None:
