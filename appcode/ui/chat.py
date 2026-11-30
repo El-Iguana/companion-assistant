@@ -17,8 +17,8 @@ Behaviour is Pantheon's, layout is Ember's:
 * **Around it:** the expression portrait docked beside the column on wide screens
   (it follows the running mood and live ``[expr:x]`` beats), persona and memory count
   in the header, starter chips until you have said something, a "↓ Jump to latest"
-  pill, and the idle fold into long-term memory 5 minutes after a reply (the app owns
-  that timer, so leaving the screen does not cancel it).
+  pill. Leaving the chat folds it into long-term memory (``app.end_chat``); the server does
+  the same after 10 quiet minutes.
 
 Voice and the 3D avatar are the JavaScript island ``static/js/voice.js`` (audio and frame
 rate work Pyodide's FFI handles poorly). This view drives it — the card, each streamed

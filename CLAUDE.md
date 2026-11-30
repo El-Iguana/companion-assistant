@@ -348,12 +348,13 @@ Login-gated, role-based, per-user isolated libraries.
   role+background injected as "About {{user}}". Sidebar has a personas list + editor; one active (default) at a time.
 - **ChatMessage** — `role`, `content`, `expression`, `swipes[]`, `swipe_index`, `swipe_expressions[]`.
 - **MoodState** — running `valence` (−1…1) + `mood` label (session-level, short-term).
-- **AssistantMemory** — the memory store, `data/u/<uid>/assistant/{cid}__{pid}.json`.
+- **AssistantMemory** — the memory store, `data/u/<uid>/assistant/`: `_shared.json` (the user's facts,
+  all-bartender directives, what was forgotten) + `{cid}.json` (her directives, notes, fold marks).
   `directives[]` (standing instructions, OBEYED), `facts[]` (things known), `notes[]` (terse task
-  state, rewritten whole each fold), `swept_sessions`. **No summary, no relationship, no scene.**
+  state, changed by number each fold), `swept_sessions`. **No summary, no relationship, no scene.**
   Served by `services/assistant_memory.py`. Injection puts directives FIRST and never truncates
   them. **→ `MEMORY.md` for the mechanics, `MEMORY_PLAN.md` Phase 6 for why.**
-- **ChatSession** — `messages`, `memory` (MemoryState: `pinned` facts, `last_summarized_index` =
+- **ChatSession** — `messages`, `memory` (MemoryState: `pinned` is legacy, moved to the shared facts; `last_summarized_index` =
   how far the fold has read; `summary` only survives from companion-era sessions), `mood`
   (MoodState), `generation` (GenerationConfig, `max_tokens=220`), `character_id`, `persona_id`.
 
@@ -393,7 +394,7 @@ GET  /api/cards/{id}/export?version=2|3    download PNG card
 # personas
 GET/POST /api/personas ; PUT/DELETE /api/personas/{id}
 # sessions + chat
-GET/PUT /api/sessions/{id}/memory          this chat's pinned facts
+GET/PUT /api/sessions/{id}/memory          the chat's MemoryState (a PUT of legacy `pinned` adds to the shared facts)
 GET/PUT /api/assistant-memory?character_id=&persona_id=   assistant store (directives[] + facts[] + notes[]); round-trip by id
 POST /api/sessions/{id}/sweep              a chat ended: fold all of it into assistant memory (idempotent)
 GET  /api/sessions ; POST /api/sessions    list / create ({character_id, persona_id?, greeting_index?})
@@ -402,7 +403,7 @@ PUT  /api/sessions/{id}/swipe              select swipe + reclassify emotion -> 
 PUT    /api/sessions/{id}/messages/{mid}            edit one message (a reply: the swipe shown)
 DELETE /api/sessions/{id}/messages/{mid}            delete one (not the greeting)
 POST   /api/sessions/{id}/messages/{mid}/truncate   drop everything after it ("Save & resend")
-       — all three keep memory.last_summarized_index and the pairing's swept_sessions mark
+       — all three keep memory.last_summarized_index and the bartender's swept_sessions mark
          consistent; a truncate below the fold mark resets it, like clearing (tests/test_messages.py)
 POST /api/chat                             SSE stream; done carries {message_id, expression, mood, valence}
 ```
@@ -410,7 +411,7 @@ POST /api/chat                             SSE stream; done carries {message_id,
 ## How it works
 
 - **Chat:** `build_messages()` assembles system (card system prompt or `DEFAULT_ASSISTANT` + persona
-  + lorebook + character block + pinned facts + assistant memory + today's date) → history (`char`
+  + lorebook + character block + assistant memory + today's date) → history (`char`
   and `user` messages only) → `post_history_instructions` → **one trailing note** (exact time when
   asked, expression beats, `ASSISTANT_FORMAT_NOTE`, the retake note, then
   `focus_note`); streams via `kobold.chat_generate_stream()`. A stop sequence on the user's turn is
@@ -428,16 +429,19 @@ POST /api/chat                             SSE stream; done carries {message_id,
   Driven by the reply's emotion (an inline `[expr:x]` tag, else the classifier), so a card without
   a 3D avatar keeps a neutral mood. No header meter: the mood sets the avatar's resting face.
 - **Memory: `MEMORY.md` is the reference.** One pipeline: `AssistantMemory` — directives, facts,
-  task notes, per (character, persona); plus this chat's pinned facts. When `summarize_after`
+  task notes. Facts are shared by every bartender; notes and her own directives belong to her
+  (a fact may be tagged to one persona). When `summarize_after`
   un-folded messages pile up, `_maintain_memory` folds all but `keep_recent` of them
-  (`assistant_memory.fold`: notes rewritten whole, directives/facts extracted from the user's turns
+  (`assistant_memory.fold`: notes changed by number, directives/facts extracted from the user's turns
   only) and moves `last_summarized_index`, so those turns leave the prompt. **Ending a chat saves
   it** (`POST /sessions/{id}/sweep` folds everything, recent turns included): leaving it, a new
   chat, the hands-free conversation ending, the page or desktop window closing; the server also
-  sweeps 5 min after the last reply and catches up at startup (`MEMORY.md` → *When a sweep runs*).
-  No summary, no recall.
+  sweeps after 10 quiet minutes and catches up at startup (`MEMORY.md` → *When a sweep runs*).
+  No summary, no semantic recall: core facts sit in the system block, others are recalled per turn
+  by keyword after the history (`memory_for_turn`).
   Budget-capped, oldest auto entries evicted first, editable in the chat's ⋮ → Memory modal.
-  Deleting a character or persona deletes its pairings' memory (`_forget_pairings`).
+  Deleting a character deletes her memory; deleting a persona deletes the facts tagged with it
+  (`_forget_pairings`).
 - **Storage:** plain JSON under `data/`, UUID ids.
 
 ## Frontend map (appcode/ + the islands)
@@ -457,7 +461,7 @@ never destroy a proxy inside its own callback; `overflow: clip`, not `hidden`, o
 | `ui/studio.py` | the card editor ("Staff studio", route `create`): every V2/V3 field, greetings, starters, lorebook, voice + test, expression generation + gallery + preview, VRM import/assign/audit, import / export / duplicate, local drafts |
 | `ui/people.py` | personas |
 | `ui/settings.py` | settings (model, memory, voice + microphone picker), password, users (admin), the guide |
-| `ui/memory.py` | the chat's Memory modal (pinned facts; instructions, facts, where things stand) |
+| `ui/memory.py` | the chat's Memory modal (instructions, shared facts, where things stand) |
 | `ui/common.py` | spawn, Listeners, Modal, toast/failed, csrf_token, avatar/portrait helpers |
 | `bff/*.py` | `shell`, `library`, `chat` (incl. the `@bff_stream` relay of `main.chat`), `studio`, `people`, `account`, `memory` |
 | `static/js/voice.js` | `window.PantheonVoice` + `pvoice:*` events (PYTINCTURE_PLAN.md, Phase 6) |
@@ -467,7 +471,7 @@ never destroy a proxy inside its own callback; `overflow: clip`, not `hidden`, o
 ## Feature set (all built + verified)
 
 ✅ Card V2/V3 import/export · ✅ streaming chat · ✅ swipes + per-swipe emotions · ✅ **assistant
-memory** (directives/facts/notes, per char+persona, saved when a chat ends, curated + revertible) · ✅ persona ·
+memory** (directives/facts/notes, per bartender + shared facts, saved when a chat ends, curated + revertible) · ✅ persona ·
 ✅ card editor (fields, voice & tone, portrait, lorebook, Duplicate) · ✅ running mood/valence · ✅ local **TTS + STT** (Kokoro/Piper,
 faster-whisper), hands-free, wake word, barge-in · ✅ **VRM avatar** (idle life, lip-sync, expressions,
 gestures) · ✅ **desktop mode** · ✅ multi-user · ✅ Mira seeded into new libraries.
@@ -501,7 +505,7 @@ gestures) · ✅ **desktop mode** · ✅ multi-user · ✅ Mira seeded into new 
 - **Memory maintenance runs after `done`** (`_memory_job`, 2026-10-29). A turn classifies, saves
   (`_save_turn`) and sends `done`; the assistant fold then runs in a background task, one per
   session at a time (`_memory_locks`), starting from a fresh read. It can overlap the next turn, an
-  edit or a truncate, so it writes only `memory.last_summarized_index` (and the pairing's store via
+  edit or a truncate, so it writes only `memory.last_summarized_index` (and the assistant memory store via
   `_store_fold`), onto a fresh read, and only if the index didn't move and the folded turns are
   unchanged (`_apply_memory`). A dropped or lost job (restart) is harmless — the next turn re-checks
   the threshold. Tests: `tests/test_chat_stream.py`, `tests/test_fold_merge.py`.

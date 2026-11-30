@@ -351,8 +351,8 @@ def build_messages(card: CharacterCard, persona: Persona, session: ChatSession,
         # only with a skill's state (e.g. pairing), so it sits with the static block.
         sys_parts.append(skills_note)
 
-    # memory, widest scope first: pinned facts (this chat, always-on) -> the pairing's
-    # assistant memory. `longterm_note` arrives pre-rendered with real names, so it
+    # memory: any legacy pinned facts still on the chat, then the bartender's assistant
+    # memory. `longterm_note` arrives pre-rendered with real names, so it
     # isn't re-substituted here. `session.memory.summary` is never injected: nothing
     # writes it in this app, and a session copied over from the roleplay app may carry
     # a narrative one, which is exactly the "worked example of narrating" the assistant

@@ -15,7 +15,7 @@ branch: there is no roleplay framing here to leak.
 What it keeps, and nothing else:
   directives  standing instructions to obey    ("address me as Sir")
   facts       things that are true             ("has two friends, Tom and Bill")
-  notes       terse task state, rewritten whole ("waiting on the middleware build")
+  notes       terse task state, changed by number ("waiting on the middleware build")
 """
 from __future__ import annotations
 

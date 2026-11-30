@@ -24,7 +24,7 @@ true*, and above all must not drift, so there is exactly one store:
 | Files | `data/u/<uid>/assistant/_shared.json` (the user's facts, all-bartender directives) + `{cid}.json` (her directives, notes, fold marks), since Memory Phase 7 #16 |
 | This chat | `last_summarized_index` = how far the fold has read. Pinned facts moved into the shared facts (#16) |
 | Per-session summary | none — `session.memory.summary` is never written or injected; a companion-era one is cleared on the next fold |
-| Semantic recall | none |
+| Recall | keyword, per turn (#21); no semantic recall |
 | Route | `GET/PUT /api/assistant-memory` |
 
 Why a separate store with no narrative is in `MEMORY_PLAN.md` (Phase 6): every leak found was
@@ -58,7 +58,7 @@ Three buckets and nothing else:
 | `notes[]` | terse task state — open threads, decisions taken | 12 |
 
 `directives`/`facts` are `MemoryFact{text, origin: user|auto}`, so everything auto-written is
-badged and revertible. `notes` are plain strings and are **rewritten whole** on each fold rather
+badged and revertible. `notes` are plain strings and are **changed by number** on each fold (#17) rather
 than appended: a list of task state should *shrink* when the task is done, and an empty list is the correct answer
 when nothing is outstanding.
 
@@ -205,8 +205,9 @@ Four counters: `clean` / `misfiled` (instruction stored as a fact) / `forbidden`
 that must never persist) / `missed`. Record the totals with any prompt change — a rate that moves is
 evidence, a single better-looking run is not.
 
-Current: `clean 13/15 · misfiled 0/15 · forbidden 1/15 · missed 1/15` (run 3, from `7/15 · 0/15 ·
-7/15 · 4/15` at baseline).
+Latest: `clean 9/15 · misfiled 0/15 · forbidden 1/15 · missed 5/15` (run 4, 2026-11-23, Cydonia-24B,
+with the Fortuna gate and junk-note filter; `7/15 · 0/15 · 3/15 · 5/15` without them). Earlier: run 3
+`13/15 · 0/15 · 1/15 · 1/15`, from `7/15 · 0/15 · 7/15 · 4/15` at baseline.
 
 ## Failure posture
 
@@ -217,7 +218,7 @@ reply. An `AssistantMemory` file that fails to parse starts fresh rather than 50
 ## API and UI
 
 ```
-GET/PUT /api/sessions/{id}/memory                 this chat's pinned facts
+GET/PUT /api/sessions/{id}/memory                 the chat's MemoryState; PUT of legacy `pinned` adds to the shared facts
 GET/PUT /api/assistant-memory?character_id=&persona_id=
                                                   directives[] + facts[] + notes[];
                                                   directives/facts round-trip by id, notes as lines
@@ -231,8 +232,8 @@ GET/PUT /api/settings                             summarize_after · keep_recent
 predate the split; no summary comes out of it). Settings → Memory labels them "Fold memory after",
 "Keep recent verbatim" and "Fold length".
 
-The Memory modal (chat ⋮ → Memory) has two tabs: *This chat* (pinned facts) and *Long-term*:
-Standing instructions, Things it knows about you, and Where things stand (one note per line; empty
+The Memory modal (chat ⋮ → Memory) is one view: Standing instructions (each hers or every
+bartender's), What every bartender knows about you, and Where things stand (one note per line; empty
 is correct). Auto-written entries carry an `AUTO` badge and are individually editable and deletable
 — the correction surface for everything the extractor gets wrong, which is what `origin` is for.
 
