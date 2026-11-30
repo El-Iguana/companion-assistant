@@ -284,8 +284,8 @@ def _forget_files(paths) -> None:
 
 
 def _forget_pairings(cur: Ctx, character_id: str = "", persona_id: str = "") -> int:
-    """Delete the assistant memory kept per (character, persona) pairing for a deleted
-    character or persona. Deleting a character used to leave it on disk."""
+    """Delete a deleted character's assistant memory, or the facts tagged with a deleted
+    persona, plus any old per-pairing files. Deleting a character used to leave it on disk."""
     if not (character_id or persona_id):
         return 0
     # The id becomes a glob: never let one carry a wildcard ("*" would match everyone).
@@ -483,7 +483,7 @@ def _lately(cur: Ctx, card: CharacterCard, persona: Persona, session: ChatSessio
 def _store_fold(cur: Ctx, before: AssistantMemory, after: AssistantMemory) -> None:
     """Save a fold without losing an edit made while it ran.
 
-    A fold loads the pairing's memory, spends up to a minute on model calls, then
+    A fold loads the bartender's memory, spends up to a minute on model calls, then
     used to save it whole, so anything edited in the Memory modal meanwhile was
     overwritten. Now only what the fold changed is applied to what is stored now:
     the entries it added or evicted (by id), the task notes only if nobody edited
@@ -505,7 +505,7 @@ def _store_fold(cur: Ctx, before: AssistantMemory, after: AssistantMemory) -> No
 
 
 def _forget_swept_session(cur: Ctx, session: ChatSession) -> None:
-    """Drop `session`'s fold high-water mark from its pairing's long-term store.
+    """Drop `session`'s fold high-water mark from its bartender's long-term store.
 
     `swept_sessions[id]` is an INDEX into session.messages, so it only means
     anything while that list is intact. Clearing a chat leaves a mark pointing
@@ -1079,7 +1079,7 @@ async def get_memory(session_id: str, cur: Ctx = Depends(get_ctx)):
 
 @app.put("/api/sessions/{session_id}/memory")
 async def set_memory(session_id: str, body: dict, cur: Ctx = Depends(get_ctx)):
-    """Edit the session's pinned facts (user-curated)."""
+    """Take legacy pinned facts from an older page into the shared facts."""
     s = _load(cur.sessions, session_id, ChatSession)
     if not s:
         raise HTTPException(404, "session not found")
@@ -1101,7 +1101,7 @@ async def set_memory(session_id: str, body: dict, cur: Ctx = Depends(get_ctx)):
 
 @app.get("/api/assistant-memory")
 async def get_assistant_memory(character_id: str, persona_id: str, cur: Ctx = Depends(get_ctx)):
-    """Standing instructions, facts and task notes for one assistant pairing."""
+    """Standing instructions, facts and task notes for one bartender."""
     return _load_assistant_memory(cur, character_id, persona_id).model_dump()
 
 
@@ -1339,7 +1339,7 @@ async def clear_messages(session_id: str, cur: Ctx = Depends(get_ctx)):
     s.memory.summary = ""
     s.memory.last_summarized_index = 0
     _save(s, cur.sessions)
-    # The pairing's memory store tracks this chat by position too; resetting
+    # The bartender's memory store tracks this chat by position too; resetting
     # the session's own indices without that one leaves folding stuck.
     _forget_swept_session(cur, s)
     return {"ok": True}
@@ -1348,7 +1348,7 @@ async def clear_messages(session_id: str, cur: Ctx = Depends(get_ctx)):
 # --- one message: edit, delete, truncate (the new page's ⋯ menu; PYTINCTURE_PLAN.md) ---
 # Messages are addressed by id, not position, so a chat changed in another tab cannot
 # make a request land on the wrong message. Two indices track this chat by POSITION —
-# the rolling summary's `last_summarized_index` and the pairing store's
+# the rolling summary's `last_summarized_index` and the bartender store's
 # `swept_sessions[id]` — so anything that removes messages must move them too, or the
 # summary skips/duplicates a turn and folding into long-term memory goes wrong (the same
 # failure `_forget_swept_session` documents for clearing).
@@ -1365,7 +1365,7 @@ def _find_message(s: ChatSession, message_id: str) -> int:
 
 def _shift_swept(cur: Ctx, s: ChatSession, removed_from: int, count: int) -> None:
     """`count` messages starting at index `removed_from` were removed: pull the
-    pairing's fold mark back so it still points at the same next-unfolded message."""
+    bartender's fold mark back so it still points at the same next-unfolded message."""
     if count <= 0 or not s.character_id:
         return
     persona = _load(cur.personas, s.persona_id, Persona) or _default_persona(cur)
@@ -1460,7 +1460,7 @@ def _save_turn(cur: Ctx, session: ChatSession) -> None:
     """Save a finished turn without rolling back memory written while it ran.
 
     A turn never changes `memory`: the memory job writes the summary, and the Memory
-    modal writes pinned facts and the summary. So the stored memory always wins. This
+    modal writes long-term memory. So the stored memory always wins. This
     used to adopt it only when the summary index had moved, so an edit saved in the
     Memory modal while a reply streamed was overwritten by the copy the turn loaded."""
     fresh = _load(cur.sessions, session.id, ChatSession)

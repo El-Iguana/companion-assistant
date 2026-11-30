@@ -277,17 +277,17 @@ class ChatMessage(BaseModel):
 
 
 class MemoryState(BaseModel):
-    """A chat's own memory: pinned facts plus how far the assistant fold has read.
+    """A chat's own memory: how far the assistant fold has read (pinned facts are legacy).
 
     `summary` is never written or injected here; it exists so a session copied from
     the roleplay app keeps its recap until assistant_memory.fold() clears it."""
     summary: str = ""                    # roleplay-era recap only; cleared by the fold
-    pinned: List[str] = []               # author's-note style always-on facts
+    pinned: List[str] = []               # legacy; moved to the shared facts (#16)
     last_summarized_index: int = 0       # message index up to which memory has folded
 
 
 class MemoryFact(BaseModel):
-    """One durable fact in a pairing's long-term memory.
+    """One durable fact or directive in long-term memory.
 
     `origin` is load-bearing, not decoration: it is what lets the Memory modal
     show — and let the user revert — anything the app decided to remember on its
@@ -325,7 +325,7 @@ class AssistantMemory(BaseModel):
       `facts` are things that are true about the user. Known, not obeyed.
 
       `notes` replace the rolling narrative summary entirely. Terse task state —
-      decisions, open threads — rewritten whole on each fold so a resolved item
+      decisions, open threads — changed by number on each fold, so a resolved item
       disappears instead of accumulating.
 
     There is no summary, no relationship, no scene, and no emotional arc, because
