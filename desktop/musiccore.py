@@ -385,3 +385,82 @@ def album_line(album: dict) -> str:
     if n:
         bits.append(f"{n} track{'s' if n != 1 else ''}")
     return " · ".join(bits)
+
+
+# --- playlists (the full player's Playlists tab) ------------------------------------------------
+
+def _playlist_tracks(playlist: dict) -> list:
+    """[(entry, its track or None when it can't play)], in the playlist's order."""
+    out = []
+    for e in playlist.get("entries") or []:
+        t = e.get("track")
+        out.append((e, t if t and not e.get("missing") and t.get("playable", True) else None))
+    return out
+
+
+def playlist_queue(playlist: dict) -> list:
+    """A playlist's playable tracks, in its order, as queue entries (as orpheus_media.expand)."""
+    return [entry(t, e.get("artist") or t.get("artist", ""), e.get("album") or t.get("album", ""))
+            for e, t in _playlist_tracks(playlist) if t]
+
+
+def playlist_rows(playlist: dict) -> list:
+    """Every row to show: title, artist, duration_ms, and ``index`` in ``playlist_queue`` (None:
+    it can't be played, and ``why``)."""
+    rows, n = [], 0
+    for e, t in _playlist_tracks(playlist):
+        src = t or e
+        rows.append({"title": src.get("title") or e.get("title") or "", "artist": e.get("artist") or (t or {}).get("artist") or "",
+                     "duration_ms": src.get("duration_ms") or e.get("duration_ms") or 0,
+                     "index": n if t else None,
+                     "why": "" if t else "Can't be played" if e.get("track") and not e.get("missing")
+                     else "Not in the library"})
+        n += t is not None
+    return rows
+
+
+def playlist_owner(playlist: dict) -> str:
+    """Whose it is, when it isn't the listener's own."""
+    name = (playlist.get("owner") or {}).get("name", "")
+    return f"Shared by {name}" if name and not playlist.get("mine", True) else ""
+
+
+def playlist_line(playlist: dict, owner: bool = True) -> str:
+    """The second line of a playlist row: tracks, length, and whose when shared."""
+    n = playlist.get("count") or 0
+    bits = [f"{n} track{'s' if n != 1 else ''}"]
+    if playlist.get("duration_ms"):
+        bits.append(fmt_time(playlist["duration_ms"] / 1000))
+    if owner and playlist_owner(playlist):
+        bits.append(playlist_owner(playlist))
+    return " · ".join(bits)
+
+
+QUEUE_MAX = 500                               # as the server's DJ (orpheus_media.QUEUE_MAX)
+
+
+def queue_window(entries: list, start: int, shuffle: bool = False, rng: random.Random | None = None) -> tuple:
+    """What a play from a list queues: at most QUEUE_MAX entries with the chosen one among them
+    (``shuffle``: any of them, at random), and where it is. Copies: the player marks what it
+    queues (``bpm``, ``_tempo_asked``), and the list stays as Orpheus gave it."""
+    if shuffle:
+        picked = (rng or random).sample(entries, min(QUEUE_MAX, len(entries)))
+        return [dict(e) for e in picked], 0
+    first = max(0, min(start, len(entries) - QUEUE_MAX))
+    return [dict(e) for e in entries[first:first + QUEUE_MAX]], start - first
+
+
+def passing_failure(status: int) -> bool:
+    """No answer or a server error: what is shown already is still the best there is."""
+    return status == 0 or status >= 500
+
+
+def playlist_problem(status: int, one: bool = False) -> str:
+    """What to say when Orpheus doesn't give the playlists (``one``: an opened playlist)."""
+    if status == 409:                         # profile_required: the device is shared
+        return "Bind this device to your profile in the Orpheus dashboard to see your playlists."
+    if status in (401, 403):
+        return "Orpheus doesn't accept this player. Pair it again."
+    if status == 404:
+        return "That playlist is gone." if one else "This Orpheus has no playlists."
+    return "Can't reach the music library."

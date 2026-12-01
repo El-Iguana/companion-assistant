@@ -855,7 +855,7 @@ gestures) · ✅ **desktop mode** · ✅ multi-user · ✅ Mira seeded into new 
   **R7 (a formal music player, #71–#73):** ✅ a micro player under her bar while music plays (the shell
   pushes the player's state to the page; buttons come back as `music:<action>` messages); ✅ the full
   player with stop/shuffle/repeat, a polished layout and keys (`musiccore.Queue` shuffle/repeat); ✅ browse and search the library
-  (the full player's Library tab, `desktop/library.py`). ✅ **She dances to the music** (#116): the tray's
+  (the full player's Library tab, `desktop/library.py`) and play its playlists (Playlists tab, `desktop/playlists.py`). ✅ **She dances to the music** (#116): the tray's
   **Dance to the music** (off by default, kept in `shellsettings` as `dance_to_music`). The shell's
   500 ms push sends `avatar:dance` with the playing track's `bpm` when it changes
   (`musiccore.dance_bpm`: playing and a tempo, kept between tracks, still when paused/stopped or

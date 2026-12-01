@@ -222,6 +222,11 @@ The desktop page's whole surface is small: `/pdesk/{state,open,chat,sweep,settin
       by hand goes through `MusicPlayer.play_entries` and switches to Now playing. Keys are ignored while
       typing in the search box. Checked against predator's library through the player's own Orpheus
       token: 46 albums, 14 artists, a search, an album page, a track from a search queueing its album.
+   4. ✅ **Playlists by hand.** A third tab beside Library (`desktop/playlists.py`): the user's Orpheus
+      playlists and those shared with them, each opening to Play, Shuffle and its tracks. Read and play
+      only. The list and the open playlist are asked for again each time the tab is shown; an entry
+      that can't be played is listed, greyed, with why; at most 500 tracks are queued. Needs the resident's Orpheus device bound to a profile (Orpheus answers 409
+      otherwise, and the tab says so).
 
 ## Not in this plan
 

@@ -30,6 +30,7 @@ from gi.repository import Gdk, GLib, Gst, GstAudio, Gtk, Soup  # noqa: E402
 
 import musiccore as core  # noqa: E402
 from library import LibraryBrowser  # noqa: E402
+from playlists import PlaylistBrowser  # noqa: E402
 
 RECONNECT_FIRST, RECONNECT_MAX = 1.0, 30.0
 PLAY_ACK_WAIT_S = 4.0
@@ -206,16 +207,23 @@ class MusicPlayer:
                               xalign=0, wrap=True)
         keys_help.add_css_class("cm-keys")
         box.append(keys_help)
-        # Two tabs: what is playing, and the library to pick from (Music M3).
+        # Three tabs: what is playing, and the library and playlists to pick from (Music M3).
         self.tabs = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, vexpand=True)
         self.tabs.add_titled(box, "now", "Now playing")
-        self.library = LibraryBrowser(self)
-        lib = self.library.widget
-        for side in ("top", "bottom", "start", "end"):
-            getattr(lib, f"set_margin_{side}")(14)
-        self.tabs.add_titled(lib, "library", "Library")
-        self.tabs.connect("notify::visible-child-name",
-                          lambda st, _p: st.get_visible_child_name() == "library" and self.library.shown())
+        self.library, self.playlists = LibraryBrowser(self), PlaylistBrowser(self)
+        self.pickers = {"library": self.library, "playlists": self.playlists}
+        for name, label in (("library", "Library"), ("playlists", "Playlists")):
+            w = self.pickers[name].widget
+            for side in ("top", "bottom", "start", "end"):
+                getattr(w, f"set_margin_{side}")(14)
+            self.tabs.add_titled(w, name, label)
+
+        def on_shown(*_):
+            picker = self.pickers.get(self.tabs.get_visible_child_name())
+            if picker is not None:
+                picker.shown()
+        self.tabs.connect("notify::visible-child-name", on_shown)
+        self.win.connect("map", on_shown)          # reopened on that tab
         switcher = Gtk.StackSwitcher(stack=self.tabs, halign=Gtk.Align.CENTER, margin_top=10)
         switcher.add_css_class("cm-tabs")
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

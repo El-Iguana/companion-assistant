@@ -8,6 +8,7 @@
 
 Everything Orpheus says goes through ``musiccore`` (tested); this file is only widgets. It
 asks Orpheus as the resident's own player device, through the player's ``_orpheus``.
+``Browser`` is what this tab and the Playlists tab (``playlists.py``) share.
 """
 from __future__ import annotations
 
@@ -29,47 +30,25 @@ SEARCH_AFTER_MS = 300
 THUMB = 44
 
 
-class LibraryBrowser:
+class Browser:
+    """A bar with a Back button, a stack of pages from "root", and rows that play."""
+
     def __init__(self, player):
         self.player = player                       # music.MusicPlayer: _orpheus, play_entries
         self.art_cache: dict[int, Gdk.Texture] = {}
-        self.mode = "album"
-        self.cursor = None
-        self._search_timer = 0
-        self._search_seq = 0
-        self.views: list[str] = []
+        self.views: list[Gtk.Widget] = []
+        self._pushed = 0
 
         self.widget = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        bar = Gtk.Box(spacing=6)
+        self.bar = Gtk.Box(spacing=6)
         self.back = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text="Back")
         self.back.add_css_class("flat")
         self.back.connect("clicked", lambda *_: self._pop())
         self.back.set_visible(False)
-        bar.append(self.back)
-        self.search = Gtk.SearchEntry(placeholder_text="Search artists, albums, tracks", hexpand=True)
-        self.search.connect("search-changed", self._on_search_changed)
-        bar.append(self.search)
-        self.widget.append(bar)
-
+        self.bar.append(self.back)
+        self.widget.append(self.bar)
         self.stack = Gtk.Stack(vexpand=True, transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
         self.widget.append(self.stack)
-
-        # Root: Albums | Artists, or search results while there is text.
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        modes = Gtk.Box(spacing=0, halign=Gtk.Align.START)
-        modes.add_css_class("linked")
-        self.b_albums = Gtk.ToggleButton(label="Albums", active=True)
-        self.b_artists = Gtk.ToggleButton(label="Artists", group=self.b_albums)
-        self.b_albums.connect("toggled", lambda b: b.get_active() and self._set_mode("album"))
-        self.b_artists.connect("toggled", lambda b: b.get_active() and self._set_mode("artist"))
-        modes.append(self.b_albums)
-        modes.append(self.b_artists)
-        self.modes = modes
-        root.append(modes)
-        self.root_list, root_scroll = self._listbox()
-        root.append(root_scroll)
-        self.stack.add_named(root, "root")
-        self.loaded = False
 
     # -- helpers -----------------------------------------------------------------------------------
 
@@ -83,31 +62,35 @@ class LibraryBrowser:
 
     @staticmethod
     def _clear(lb):
-        while (row := lb.get_first_child()) is not None:
+        while (row := lb.get_first_child()) is not None:    # a list, or a page's head
             lb.remove(row)
 
-    def _get(self, path: str, done):
-        """GET from Orpheus; done(dict) on success, done(None) on any failure."""
+    def _get(self, path: str, done, failed=None):
+        """GET from Orpheus; done(dict) on success, failed(status) or done(None) on any failure."""
         def fin(status, data, err):
             if status != 200 or data is None:
                 print(f"[library] {path}: {status} {err}", flush=True)
-                done(None)
+                failed(status) if failed else done(None)
                 return
             try:
-                done(json.loads(data.get_data().decode()))
+                body = json.loads(data.get_data().decode())
             except (ValueError, UnicodeDecodeError):
-                done(None)
+                body = None
+            if not isinstance(body, dict):
+                failed(0) if failed else done(None)
+                return
+            done(body)
         self.player._orpheus("GET", path, None, fin)
 
-    def _thumb(self, artwork_id, size=THUMB) -> Gtk.Picture:
-        pic = Gtk.Picture(can_shrink=True, content_fit=Gtk.ContentFit.COVER)
-        pic.set_size_request(size, size)
+    def _thumb(self, artwork_id, size=THUMB) -> Gtk.Image:
+        # An Image, not a Picture: a Picture grows to the artwork's own size.
+        pic = Gtk.Image(pixel_size=size, overflow=Gtk.Overflow.HIDDEN, valign=Gtk.Align.CENTER)
         pic.add_css_class("cm-cover")
         if artwork_id is None:
             return pic
         art = int(artwork_id)
         if art in self.art_cache:
-            pic.set_paintable(self.art_cache[art])
+            pic.set_from_paintable(self.art_cache[art])
             return pic
 
         def done(status, data, _err):
@@ -117,7 +100,7 @@ class LibraryBrowser:
                 except GLib.Error:
                     return
                 self.art_cache[art] = tex
-                pic.set_paintable(tex)
+                pic.set_from_paintable(tex)
         self.player._orpheus("GET", f"/api/v1/artwork/{art}", None, done)
         return pic
 
@@ -158,6 +141,96 @@ class LibraryBrowser:
         lab.add_css_class("cm-head")
         row.set_child(lab)
         lb.append(row)
+
+    # -- pages --------------------------------------------------------------------------------------
+
+    def _push(self, name: str, widget: Gtk.Widget):
+        self._pushed += 1                          # a page being removed may still have the name
+        self.stack.add_named(widget, f"{name}-{self._pushed}")
+        self.views.append(widget)
+        self.stack.set_visible_child(widget)
+        self.back.set_visible(True)
+
+    def _pop(self):
+        if not self.views:
+            return
+        child = self.views.pop()
+        self.stack.set_visible_child(self.views[-1] if self.views else self.stack.get_child_by_name("root"))
+        GLib.timeout_add(400, lambda: (self.stack.remove(child), False)[1])   # after the slide
+        self.back.set_visible(bool(self.views))
+
+    def _page_box(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        head = Gtk.Box(spacing=12)
+        box.append(head)
+        lb, sc = self._listbox()
+        box.append(sc)
+        return box, head, lb
+
+    def _fill_head(self, head, artwork, title: str, sub: str, line: str, tracks: list):
+        """The top of an album's or a playlist's page: cover, names, Play and Shuffle."""
+        head.append(self._thumb(artwork, 96))
+        info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+        t = Gtk.Label(label=title, xalign=0, wrap=True, lines=2, ellipsize=3, max_width_chars=26)
+        t.add_css_class("cm-title")
+        info.append(t)
+        if sub:
+            a = Gtk.Label(label=sub, xalign=0, ellipsize=3)
+            a.add_css_class("cm-sub")
+            info.append(a)
+        if line:
+            m = Gtk.Label(label=line, xalign=0)
+            m.add_css_class("cm-meta")
+            info.append(m)
+        btns = Gtk.Box(spacing=6, margin_top=4)
+        play = Gtk.Button(label="Play", sensitive=bool(tracks))
+        play.add_css_class("cm-play-small")
+        play.connect("clicked", lambda *_: self._play(tracks, 0))
+        shuf = Gtk.Button(icon_name="media-playlist-shuffle-symbolic", tooltip_text="Shuffle",
+                          sensitive=bool(tracks))
+        shuf.connect("clicked", lambda *_: self._play(tracks, 0, shuffle=True))
+        btns.append(play)
+        btns.append(shuf)
+        info.append(btns)
+        head.append(info)
+
+    def _play(self, tracks: list, start: int, shuffle: bool = False):
+        if not tracks:
+            return
+        if shuffle:
+            self.player.queue.shuffle = True
+            start = random.randrange(len(tracks))
+        self.player.play_entries(tracks, start)
+
+
+class LibraryBrowser(Browser):
+    def __init__(self, player):
+        super().__init__(player)
+        self.mode = "album"
+        self.cursor = None
+        self._search_timer = 0
+        self._search_seq = 0
+
+        self.search = Gtk.SearchEntry(placeholder_text="Search artists, albums, tracks", hexpand=True)
+        self.search.connect("search-changed", self._on_search_changed)
+        self.bar.append(self.search)
+
+        # Root: Albums | Artists, or search results while there is text.
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        modes = Gtk.Box(spacing=0, halign=Gtk.Align.START)
+        modes.add_css_class("linked")
+        self.b_albums = Gtk.ToggleButton(label="Albums", active=True)
+        self.b_artists = Gtk.ToggleButton(label="Artists", group=self.b_albums)
+        self.b_albums.connect("toggled", lambda b: b.get_active() and self._set_mode("album"))
+        self.b_artists.connect("toggled", lambda b: b.get_active() and self._set_mode("artist"))
+        modes.append(self.b_albums)
+        modes.append(self.b_artists)
+        self.modes = modes
+        root.append(modes)
+        self.root_list, root_scroll = self._listbox()
+        root.append(root_scroll)
+        self.stack.add_named(root, "root")
+        self.loaded = False
 
     # -- the root: albums or artists ------------------------------------------------------------------
 
@@ -278,34 +351,10 @@ class LibraryBrowser:
 
     # -- album and artist pages ------------------------------------------------------------------------
 
-    def _push(self, name: str, widget: Gtk.Widget):
-        self.stack.add_named(widget, name)
-        self.views.append(name)
-        self.stack.set_visible_child(widget)
-        self.back.set_visible(True)
-
-    def _pop(self):
-        if not self.views:
-            return
-        name = self.views.pop()
-        child = self.stack.get_child_by_name(name)
-        self.stack.set_visible_child_name(self.views[-1] if self.views else "root")
-        if child is not None:
-            GLib.timeout_add(400, lambda: (self.stack.remove(child), False)[1])   # after the slide
-        self.back.set_visible(bool(self.views))
-
-    def _page_box(self):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        head = Gtk.Box(spacing=12)
-        box.append(head)
-        lb, sc = self._listbox()
-        box.append(sc)
-        return box, head, lb
-
     def _open_album(self, album_id: int, play_from: int | None = None):
         box, head, lb = self._page_box()
         self._note(lb, "Loading…")
-        self._push(f"album-{album_id}-{len(self.views)}", box)
+        self._push(f"album-{album_id}", box)
 
         def got_album(album):
             if album is None:
@@ -324,30 +373,8 @@ class LibraryBrowser:
         self._get(f"/api/v1/items/{album_id}", got_album)
 
     def _fill_album(self, head, lb, album, artist, tracks):
-        head.append(self._thumb(album.get("artwork_id"), 96))
-        info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
-        t = Gtk.Label(label=album.get("title", ""), xalign=0, wrap=True, lines=2, ellipsize=3, max_width_chars=26)
-        t.add_css_class("cm-title")
-        info.append(t)
-        if artist:
-            a = Gtk.Label(label=artist, xalign=0, ellipsize=3)
-            a.add_css_class("cm-sub")
-            info.append(a)
         line = core.album_line({"year": album.get("year"), "child_count": len(tracks)})
-        if line:
-            m = Gtk.Label(label=line, xalign=0)
-            m.add_css_class("cm-meta")
-            info.append(m)
-        btns = Gtk.Box(spacing=6, margin_top=4)
-        play = Gtk.Button(label="Play")
-        play.add_css_class("cm-play-small")
-        play.connect("clicked", lambda *_: self._play(tracks, 0))
-        shuf = Gtk.Button(icon_name="media-playlist-shuffle-symbolic", tooltip_text="Shuffle")
-        shuf.connect("clicked", lambda *_: self._play(tracks, 0, shuffle=True))
-        btns.append(play)
-        btns.append(shuf)
-        info.append(btns)
-        head.append(info)
+        self._fill_head(head, album.get("artwork_id"), album.get("title", ""), artist, line, tracks)
         self._clear(lb)
         if not tracks:
             self._note(lb, "No playable tracks.")
@@ -358,7 +385,7 @@ class LibraryBrowser:
 
     def _open_artist(self, artist: dict):
         box, head, lb = self._page_box()
-        self._push(f"artist-{artist['id']}-{len(self.views)}", box)
+        self._push(f"artist-{artist['id']}", box)
         info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
         t = Gtk.Label(label=artist.get("title", ""), xalign=0, wrap=True)
         t.add_css_class("cm-title")
@@ -384,14 +411,6 @@ class LibraryBrowser:
         self._get(f"/api/v1/items/{artist['id']}/children", got)
 
     # -- playing ------------------------------------------------------------------------------------
-
-    def _play(self, tracks: list, start: int, shuffle: bool = False):
-        if not tracks:
-            return
-        if shuffle:
-            self.player.queue.shuffle = True
-            start = random.randrange(len(tracks))
-        self.player.play_entries(tracks, start)
 
     def _play_track(self, track: dict):
         """A track from a search: its album, from that track."""
