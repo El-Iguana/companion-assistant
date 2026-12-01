@@ -224,8 +224,8 @@ The desktop page's whole surface is small: `/pdesk/{state,open,chat,sweep,settin
       token: 46 albums, 14 artists, a search, an album page, a track from a search queueing its album.
    4. ✅ **Playlists by hand.** A third tab beside Library (`desktop/playlists.py`): the user's Orpheus
       playlists and those shared with them, each opening to Play, Shuffle and its tracks. Read and play
-      only. The list is asked for each time the tab is shown; an entry whose file is gone is listed
-      but can't be played. Needs the resident's Orpheus device bound to a profile (Orpheus answers 409
+      only. The list and the open playlist are asked for again each time the tab is shown; an entry
+      that can't be played is listed, greyed, with why; at most 500 tracks are queued. Needs the resident's Orpheus device bound to a profile (Orpheus answers 409
       otherwise, and the tab says so).
 
 ## Not in this plan

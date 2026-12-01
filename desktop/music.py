@@ -218,11 +218,12 @@ class MusicPlayer:
                 getattr(w, f"set_margin_{side}")(14)
             self.tabs.add_titled(w, name, label)
 
-        def on_tab(st, _p):
-            picker = self.pickers.get(st.get_visible_child_name())
+        def on_shown(*_):
+            picker = self.pickers.get(self.tabs.get_visible_child_name())
             if picker is not None:
                 picker.shown()
-        self.tabs.connect("notify::visible-child-name", on_tab)
+        self.tabs.connect("notify::visible-child-name", on_shown)
+        self.win.connect("map", on_shown)          # reopened on that tab
         switcher = Gtk.StackSwitcher(stack=self.tabs, halign=Gtk.Align.CENTER, margin_top=10)
         switcher.add_css_class("cm-tabs")
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

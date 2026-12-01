@@ -36,7 +36,8 @@ class Browser:
     def __init__(self, player):
         self.player = player                       # music.MusicPlayer: _orpheus, play_entries
         self.art_cache: dict[int, Gdk.Texture] = {}
-        self.views: list[str] = []
+        self.views: list[Gtk.Widget] = []
+        self._pushed = 0
 
         self.widget = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.bar = Gtk.Box(spacing=6)
@@ -61,7 +62,7 @@ class Browser:
 
     @staticmethod
     def _clear(lb):
-        while (row := lb.get_first_child()) is not None:
+        while (row := lb.get_first_child()) is not None:    # a list, or a page's head
             lb.remove(row)
 
     def _get(self, path: str, done, failed=None):
@@ -74,7 +75,9 @@ class Browser:
             try:
                 body = json.loads(data.get_data().decode())
             except (ValueError, UnicodeDecodeError):
-                failed(status) if failed else done(None)
+                body = None
+            if not isinstance(body, dict):
+                failed(0) if failed else done(None)
                 return
             done(body)
         self.player._orpheus("GET", path, None, fin)
@@ -142,19 +145,18 @@ class Browser:
     # -- pages --------------------------------------------------------------------------------------
 
     def _push(self, name: str, widget: Gtk.Widget):
-        self.stack.add_named(widget, name)
-        self.views.append(name)
+        self._pushed += 1                          # a page being removed may still have the name
+        self.stack.add_named(widget, f"{name}-{self._pushed}")
+        self.views.append(widget)
         self.stack.set_visible_child(widget)
         self.back.set_visible(True)
 
     def _pop(self):
         if not self.views:
             return
-        name = self.views.pop()
-        child = self.stack.get_child_by_name(name)
-        self.stack.set_visible_child_name(self.views[-1] if self.views else "root")
-        if child is not None:
-            GLib.timeout_add(400, lambda: (self.stack.remove(child), False)[1])   # after the slide
+        child = self.views.pop()
+        self.stack.set_visible_child(self.views[-1] if self.views else self.stack.get_child_by_name("root"))
+        GLib.timeout_add(400, lambda: (self.stack.remove(child), False)[1])   # after the slide
         self.back.set_visible(bool(self.views))
 
     def _page_box(self):
@@ -352,7 +354,7 @@ class LibraryBrowser(Browser):
     def _open_album(self, album_id: int, play_from: int | None = None):
         box, head, lb = self._page_box()
         self._note(lb, "Loading…")
-        self._push(f"album-{album_id}-{len(self.views)}", box)
+        self._push(f"album-{album_id}", box)
 
         def got_album(album):
             if album is None:
@@ -383,7 +385,7 @@ class LibraryBrowser(Browser):
 
     def _open_artist(self, artist: dict):
         box, head, lb = self._page_box()
-        self._push(f"artist-{artist['id']}-{len(self.views)}", box)
+        self._push(f"artist-{artist['id']}", box)
         info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
         t = Gtk.Label(label=artist.get("title", ""), xalign=0, wrap=True)
         t.add_css_class("cm-title")

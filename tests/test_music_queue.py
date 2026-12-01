@@ -125,6 +125,7 @@ def test_playlist_rows_show_every_entry_and_point_into_the_queue():
     rows = core.playlist_rows(PLAYLIST)
     assert [(r["title"], r["index"]) for r in rows] == [("Live", 0), ("Gone", None), ("Broken", None), ("Live", 1)]
     assert rows[1]["duration_ms"] == 1000
+    assert [r["why"] for r in rows] == ["", "Not in the library", "Can't be played", ""]
 
 
 def test_an_empty_playlist():
@@ -141,3 +142,20 @@ def test_playlist_line():
 def test_a_shared_device_is_told_what_to_do():
     assert "profile" in core.playlist_problem(409)
     assert core.playlist_problem(0) == core.playlist_problem(500) == "Can't reach the music library."
+
+
+def test_a_long_playlist_queues_500_around_the_chosen_track():
+    many = list(range(1200))
+    for start, first, at in ((0, 0, 0), (600, 600, 0), (1190, 700, 490)):
+        window, index = core.queue_window(many, start)
+        assert len(window) == 500 and window[0] == first and index == at and window[index] == start
+    assert core.queue_window([1, 2, 3], 2) == ([1, 2, 3], 2)
+    assert core.queue_window([], 0) == ([], 0)
+
+
+def test_what_is_said_about_each_failure():
+    assert core.playlist_problem(404, one=True) == "That playlist is gone."
+    assert "gone" not in core.playlist_problem(404)
+    assert "Pair" in core.playlist_problem(401) and "Pair" in core.playlist_problem(403)
+    assert core.passing_failure(0) and core.passing_failure(503)
+    assert not any(core.passing_failure(s) for s in (401, 403, 404, 409))

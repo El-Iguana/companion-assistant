@@ -406,13 +406,15 @@ def playlist_queue(playlist: dict) -> list:
 
 def playlist_rows(playlist: dict) -> list:
     """Every row to show: title, artist, duration_ms, and ``index`` in ``playlist_queue`` (None:
-    its file is gone, so it can't be played)."""
+    it can't be played, and ``why``)."""
     rows, n = [], 0
     for e, t in _playlist_tracks(playlist):
         src = t or e
         rows.append({"title": src.get("title") or e.get("title") or "", "artist": e.get("artist") or "",
                      "duration_ms": src.get("duration_ms") or e.get("duration_ms") or 0,
-                     "index": n if t else None})
+                     "index": n if t else None,
+                     "why": "" if t else "Can't be played" if e.get("track") and not e.get("missing")
+                     else "Not in the library"})
         n += t is not None
     return rows
 
@@ -434,10 +436,26 @@ def playlist_line(playlist: dict, owner: bool = True) -> str:
     return " · ".join(bits)
 
 
-def playlist_problem(status: int) -> str:
-    """What to say when Orpheus doesn't give the playlists."""
+QUEUE_MAX = 500                               # as the server's DJ (orpheus_media.QUEUE_MAX)
+
+
+def queue_window(entries: list, start: int) -> tuple:
+    """At most QUEUE_MAX entries with the chosen one among them, and where it is."""
+    first = max(0, min(start, len(entries) - QUEUE_MAX))
+    return entries[first:first + QUEUE_MAX], start - first
+
+
+def passing_failure(status: int) -> bool:
+    """No answer or a server error: what is shown already is still the best there is."""
+    return status == 0 or status >= 500
+
+
+def playlist_problem(status: int, one: bool = False) -> str:
+    """What to say when Orpheus doesn't give the playlists (``one``: an opened playlist)."""
     if status == 409:                         # profile_required: the device is shared
         return "Bind this device to your profile in the Orpheus dashboard to see your playlists."
+    if status in (401, 403):
+        return "Orpheus doesn't accept this player. Pair it again."
     if status == 404:
-        return "That playlist is gone."
+        return "That playlist is gone." if one else "This Orpheus has no playlists."
     return "Can't reach the music library."
