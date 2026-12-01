@@ -410,7 +410,7 @@ def playlist_rows(playlist: dict) -> list:
     rows, n = [], 0
     for e, t in _playlist_tracks(playlist):
         src = t or e
-        rows.append({"title": src.get("title") or e.get("title") or "", "artist": e.get("artist") or "",
+        rows.append({"title": src.get("title") or e.get("title") or "", "artist": e.get("artist") or (t or {}).get("artist") or "",
                      "duration_ms": src.get("duration_ms") or e.get("duration_ms") or 0,
                      "index": n if t else None,
                      "why": "" if t else "Can't be played" if e.get("track") and not e.get("missing")
@@ -439,10 +439,15 @@ def playlist_line(playlist: dict, owner: bool = True) -> str:
 QUEUE_MAX = 500                               # as the server's DJ (orpheus_media.QUEUE_MAX)
 
 
-def queue_window(entries: list, start: int) -> tuple:
-    """At most QUEUE_MAX entries with the chosen one among them, and where it is."""
+def queue_window(entries: list, start: int, shuffle: bool = False, rng: random.Random | None = None) -> tuple:
+    """What a play from a list queues: at most QUEUE_MAX entries with the chosen one among them
+    (``shuffle``: any of them, at random), and where it is. Copies: the player marks what it
+    queues (``bpm``, ``_tempo_asked``), and the list stays as Orpheus gave it."""
+    if shuffle:
+        picked = (rng or random).sample(entries, min(QUEUE_MAX, len(entries)))
+        return [dict(e) for e in picked], 0
     first = max(0, min(start, len(entries) - QUEUE_MAX))
-    return entries[first:first + QUEUE_MAX], start - first
+    return [dict(e) for e in entries[first:first + QUEUE_MAX]], start - first
 
 
 def passing_failure(status: int) -> bool:

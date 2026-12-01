@@ -10,7 +10,6 @@ bound to.
 """
 from __future__ import annotations
 
-import random
 from urllib.parse import quote
 
 import gi
@@ -125,6 +124,4 @@ class PlaylistBrowser(Browser):
             lb.append(more)
 
     def _play(self, tracks: list, start: int, shuffle: bool = False):
-        if shuffle and tracks:
-            start = random.randrange(len(tracks))
-        super()._play(*core.queue_window(tracks, start), shuffle=shuffle)
+        super()._play(*core.queue_window(tracks, start, shuffle), shuffle=shuffle)

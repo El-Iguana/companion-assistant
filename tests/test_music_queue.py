@@ -125,6 +125,7 @@ def test_playlist_rows_show_every_entry_and_point_into_the_queue():
     rows = core.playlist_rows(PLAYLIST)
     assert [(r["title"], r["index"]) for r in rows] == [("Live", 0), ("Gone", None), ("Broken", None), ("Live", 1)]
     assert rows[1]["duration_ms"] == 1000
+    assert [r["artist"] for r in rows] == ["A", "C", "", "x"]
     assert [r["why"] for r in rows] == ["", "Not in the library", "Can't be played", ""]
 
 
@@ -145,12 +146,27 @@ def test_a_shared_device_is_told_what_to_do():
 
 
 def test_a_long_playlist_queues_500_around_the_chosen_track():
-    many = list(range(1200))
+    many = [{"id": i} for i in range(1200)]
     for start, first, at in ((0, 0, 0), (600, 600, 0), (1190, 700, 490)):
         window, index = core.queue_window(many, start)
-        assert len(window) == 500 and window[0] == first and index == at and window[index] == start
-    assert core.queue_window([1, 2, 3], 2) == ([1, 2, 3], 2)
-    assert core.queue_window([], 0) == ([], 0)
+        assert len(window) == 500 and window[0]["id"] == first and index == at and window[index]["id"] == start
+    assert core.queue_window(many[:3], 2) == (many[:3], 2)
+    assert core.queue_window([], 0) == core.queue_window([], 0, True) == ([], 0)
+
+
+def test_shuffling_a_long_playlist_picks_from_all_of_it():
+    many = [{"id": i} for i in range(1200)]
+    ids_ = [e["id"] for e in core.queue_window(many, 0, True, random.Random(1))[0]]
+    assert len(set(ids_)) == 500 and min(ids_) < 100 and max(ids_) > 1100
+
+
+def test_marking_what_is_queued_leaves_the_playlist_alone():
+    for shuffle in (False, True):
+        tracks = core.playlist_queue(PLAYLIST)
+        window, _ = core.queue_window(tracks, 0, shuffle)
+        for e in window:
+            e["_tempo_asked"] = True
+        assert tracks == core.playlist_queue(PLAYLIST)
 
 
 def test_what_is_said_about_each_failure():
