@@ -100,3 +100,44 @@ def test_album_line():
     assert core.album_line({"year": 1998, "child_count": 11}) == "1998 · 11 tracks"
     assert core.album_line({"child_count": 1}) == "1 track"
     assert core.album_line({}) == ""
+
+
+# --- playlists ---
+
+PLAYLIST = {"id": "p1", "name": "Road", "count": 4, "duration_ms": 3723000, "mine": True, "owner": {"name": "eli"},
+            "entries": [
+                {"track": {"id": 5, "title": "Live", "playable": True, "artwork_id": 7, "duration_ms": 61000,
+                           "artist": "x", "album": "y"}, "missing": False, "title": "Old", "artist": "A", "album": "B"},
+                {"track": None, "missing": True, "title": "Gone", "artist": "C", "album": "D", "duration_ms": 1000},
+                {"track": {"id": 6, "title": "Broken", "playable": False}, "missing": False, "title": "Broken", "artist": ""},
+                {"track": {"id": 5, "title": "Live", "playable": True, "artist": "x", "album": "y"}, "missing": False},
+            ]}
+
+
+def test_playlist_queue_keeps_order_and_repeats_and_leaves_out_what_cannot_play():
+    q = core.playlist_queue(PLAYLIST)
+    assert [e["id"] for e in q] == [5, 5]
+    assert q[0] == {"id": 5, "title": "Live", "artist": "A", "album": "B", "artwork_id": 7, "duration_ms": 61000}
+    assert (q[1]["artist"], q[1]["album"]) == ("x", "y")
+
+
+def test_playlist_rows_show_every_entry_and_point_into_the_queue():
+    rows = core.playlist_rows(PLAYLIST)
+    assert [(r["title"], r["index"]) for r in rows] == [("Live", 0), ("Gone", None), ("Broken", None), ("Live", 1)]
+    assert rows[1]["duration_ms"] == 1000
+
+
+def test_an_empty_playlist():
+    assert core.playlist_queue({"entries": None}) == [] and core.playlist_rows({}) == []
+
+
+def test_playlist_line():
+    assert core.playlist_line(PLAYLIST) == "4 tracks · 1:02:03"
+    shared = {"count": 1, "mine": False, "owner": {"name": "Sam"}}
+    assert core.playlist_line(shared) == "1 track · Shared by Sam"
+    assert core.playlist_line(shared, owner=False) == "1 track"
+
+
+def test_a_shared_device_is_told_what_to_do():
+    assert "profile" in core.playlist_problem(409)
+    assert core.playlist_problem(0) == core.playlist_problem(500) == "Can't reach the music library."
