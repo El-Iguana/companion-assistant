@@ -88,6 +88,7 @@ class MusicPlayer:
         self.queue, self.volume, self.throttle = core.Queue(), core.Volume(), core.StateThrottle()
         self.status = "idle"
         self.session_id = ""                  # an Orpheus playback session to close, if any
+        self.load = 0                         # which load is wanted: a late answer to another is dropped
         self.ws = None
         self.failures = 0
         self.pending_play = None              # (command id, deadline) until the first sound
@@ -423,15 +424,18 @@ class MusicPlayer:
         self._show_now(item)
         self._ask_tempo()
         self._ask_beats(item)
-        wanted = self.queue.index
+        self.load += 1
+        wanted = self.load                             # not the index: two queues both start at 0 (#157)
 
         def done(status, data, err):
-            if wanted != self.queue.index:
-                return                                 # moved on meanwhile
             try:
                 decision = json.loads(data.get_data().decode()) if data is not None else {}
             except (ValueError, UnicodeDecodeError):
                 decision = {}
+            if wanted != self.load:                    # moved on meanwhile, or stopped
+                if decision.get("session_id"):
+                    self._orpheus("DELETE", f"/api/v1/playback/{decision['session_id']}", None, lambda *_: None)
+                return
             url = decision.get("url")
             if status != 200 or not url:
                 print(f"[music] no stream for {item.get('title')!r}: {status} {err}", flush=True)
@@ -518,6 +522,8 @@ class MusicPlayer:
             self.pipe.set_state(Gst.State.PLAYING)
 
     def _stop(self):
+        self.load += 1                                 # nor may a track still loading start now
+        self._fail_pending("stopped")
         self.want_playing = False
         self._report_progress(final=True)
         self.pipe.set_state(Gst.State.NULL)
@@ -539,6 +545,8 @@ class MusicPlayer:
         if self.queue.advance(auto=auto and not failed):
             self._load_current()
         elif auto:
+            self.load += 1
+            self._fail_pending("stopped")
             self.want_playing = False
             self.pipe.set_state(Gst.State.NULL)
             self._close_session()

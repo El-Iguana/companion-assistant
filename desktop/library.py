@@ -210,6 +210,7 @@ class LibraryBrowser(Browser):
         self.cursor = None
         self._search_timer = 0
         self._search_seq = 0
+        self._page_seq = 0
 
         self.search = Gtk.SearchEntry(placeholder_text="Search artists, albums, tracks", hexpand=True)
         self.search.connect("search-changed", self._on_search_changed)
@@ -235,9 +236,8 @@ class LibraryBrowser(Browser):
     # -- the root: albums or artists ------------------------------------------------------------------
 
     def shown(self):
-        """The tab became visible: fill the list the first time."""
-        if not self.loaded:
-            self.loaded = True
+        """The tab became visible: fill the list the first time, or again if that failed (#159)."""
+        if not self.loaded and not self.search.get_text().strip():
             self._reload()
 
     def _set_mode(self, mode: str):
@@ -246,24 +246,27 @@ class LibraryBrowser(Browser):
             self._reload()
 
     def _reload(self):
+        self.loaded = True                                 # until its answer says otherwise
+        self._page_seq += 1
         self._clear(self.root_list)
         self.cursor = None
         self._note(self.root_list, "Loading…")
         self._page()
 
     def _page(self):
-        mode = self.mode
+        mode, seq = self.mode, self._page_seq
         path = f"/api/v1/items?kind={mode}&sort=title&limit={PAGE}"
         if self.cursor:
             path += "&cursor=" + quote(self.cursor)
 
         def done(body):
-            if mode != self.mode or self.search.get_text().strip():
+            if seq != self._page_seq:
                 return                                     # moved on meanwhile
             last = self.root_list.get_last_child()
             if last is not None and not last.get_activatable():
                 self.root_list.remove(last)                # "Loading…" or "More"
             if body is None:
+                self.loaded = self.cursor is not None      # the first page: ask again next time
                 self._note(self.root_list, "Can't reach the music library.")
                 return
             items = body.get("items") or []
@@ -304,6 +307,8 @@ class LibraryBrowser(Browser):
         if self._search_timer:
             GLib.source_remove(self._search_timer)
             self._search_timer = 0
+        self._search_seq += 1                              # answers still on their way are to
+        self._page_seq += 1                                # something else now (#158)
         text = entry.get_text().strip()
         self.modes.set_visible(not text)
         while self.views:                                  # a new search starts from the root
