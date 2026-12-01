@@ -523,6 +523,7 @@ class MusicPlayer:
 
     def _stop(self):
         self.load += 1                                 # nor may a track still loading start now
+        self._fail_pending("stopped")
         self.want_playing = False
         self._report_progress(final=True)
         self.pipe.set_state(Gst.State.NULL)
@@ -545,6 +546,7 @@ class MusicPlayer:
             self._load_current()
         elif auto:
             self.load += 1
+            self._fail_pending("stopped")
             self.want_playing = False
             self.pipe.set_state(Gst.State.NULL)
             self._close_session()
