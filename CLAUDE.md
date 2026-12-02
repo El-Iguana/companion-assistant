@@ -222,7 +222,7 @@ services/
   card_io.py            # V2/V3 PNG (tEXt chara/ccv3) + JSON import/export
   prompt_builder.py     # macros, DEFAULT_ASSISTANT, lorebook scan, memory + date/time, the trailing note
   context.py            # the context window: muninn.context + this app's CONTEXT_SIZES
-  memory.py             # what the assistant fold shares: needs_summary, the transcript, fold_chunks/budget
+  memory.py             # what the assistant fold shares: needs_summary, the transcript, fold_budget (the fold runs on muninn.fold.drive)
   assistant_memory.py   # assistant memory: directives + facts + task notes (fold, extract, block)
   expressions.py        # the assistant emotion set, valence, classify() a reply, card_emotions()
   tts.py                # local TTS (ONNX/CPU) — Kokoro + Piper (`piper:<name>`), text -> WAV, strips *action* narration

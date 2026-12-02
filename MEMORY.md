@@ -6,7 +6,7 @@ split (its companion phases describe El-Iguana/companion, not this repo), and `P
 covers the one gap this system does not close.
 
 Code: `services/assistant_memory.py`, the shared fold helpers in `services/memory.py`
-(`needs_summary`, the speaker-labelled transcript, `_fold_chunks`, `fold_budget` from
+(`needs_summary`, the speaker-labelled transcript, `fold_budget` from
 `muninn.fold`), assembled in `services/prompt_builder.build_messages()`, wired in `main.py`
 (`chat()` + `_maintain_memory` + `/api/assistant-memory` + `/api/sessions/{id}/sweep`).
 

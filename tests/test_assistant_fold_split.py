@@ -19,8 +19,11 @@ class Kobold:
     """Answers note passes with a new note each; refuses the `fail_at`-th note pass."""
     def __init__(self, fail_at=None):
         self.notes_calls, self.extract_calls, self.fail_at = 0, 0, fail_at
+        self.transcripts = []                    # (kind, transcript) per prompt
 
     async def generate_answer(self, prompt, params):
+        body = prompt.split("Conversation:\n", 1)[-1] if "Durable items" in prompt else prompt
+        self.transcripts.append(("extract" if "Durable items" in prompt else "notes", body))
         if "Durable items" in prompt:
             self.extract_calls += 1
             return "FACT: Brian keeps a server named Alpha"
@@ -49,8 +52,11 @@ def test_a_long_turn_is_folded_in_passes_and_its_facts_extracted_once(monkeypatc
     k, mem, s = Kobold(), AssistantMemory(), _session()
     assert _fold(k, mem, s, monkeypatch)
     assert k.notes_calls >= 4                    # the short turn, then the long one in pieces
-    assert k.extract_calls == 2                  # short turn, then LONG once (not per piece);
-                                                 # the last unit holds no user turn
+    # Extraction runs on the committed unit only, in window-sized passes: the short turn's
+    # one, then LONG's, which is too long for one prompt (the last unit holds no user turn).
+    assert k.extract_calls == 1 + len([t for kind, t in k.transcripts if kind == "extract"
+                                       and "alpha" in t])
+    assert k.extract_calls > 2
     assert mem.swept_sessions[s.id] == 4
 
 
@@ -68,3 +74,14 @@ def test_a_failure_in_the_first_turn_changes_nothing(monkeypatch):
     k, mem = Kobold(fail_at=2), AssistantMemory(notes=["Existing thread"])
     assert _fold(k, mem, s, monkeypatch) is False
     assert mem.notes == ["Existing thread"] and s.id not in mem.swept_sessions and not mem.facts
+
+
+def test_every_piece_of_a_long_turn_names_its_speaker(monkeypatch):
+    k, mem, s = Kobold(), AssistantMemory(), _session()
+    _fold(k, mem, s, monkeypatch)
+    pieces = [t for kind, t in k.transcripts if "alpha" in t]
+    assert len(pieces) >= 6                                  # notes and extraction, each split
+    for t in pieces:
+        assert "Brian: alpha" in t or "Brian (continued): " in t, t[:80]
+    budget = assistant_memory.fold_budget(CTX)
+    assert all(len(t) <= budget + 40 for kind, t in k.transcripts if kind == "extract")
