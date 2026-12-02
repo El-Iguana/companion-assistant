@@ -378,20 +378,31 @@ def _drop_restated(notes: list[str], entries: list[str]) -> list[str]:
     return keep
 
 
+def _known(mem: AssistantMemory) -> str:
+    """The extraction prompt's "Known:" block: what is already stored, so it isn't recorded
+    again. What the user asked to forget (#22) is listed too, so it isn't recorded again in
+    any wording; no new prompt text, so the eval's numbers still describe this prompt."""
+    known_lines = ([f"- (instruction) {d.text}" for d in mem.directives]
+                   + [f"- (fact) {f.text}" for f in mem.facts]
+                   + [f"- (fact) {t}" for t in mem.forgotten[-FORGOTTEN_KNOWN:]])
+    return ("Known:\n" + "\n".join(known_lines) + "\n\n") if known_lines else ""
+
+
+# The least transcript one extraction pass carries, however full the Known block gets.
+EXTRACT_MIN_CHARS = 1000
+# A speaker name longer than this is cut for the "(continued)" label: muninn leaves off a
+# prefix longer than half the budget, and a split piece should always name its speaker.
+LABEL_MAX_CHARS = 60
+
+
 async def extract(kobold, mem: AssistantMemory, transcript: str,
                   char: str, user: str, max_new: int = MAX_NEW_PER_FOLD
                   ) -> tuple[list[str], list[str]]:
     """-> (new directives, new facts). ([], []) on any problem."""
     if not transcript.strip():
         return [], []
-    # What the user asked to forget (#22) is listed as known, so it isn't recorded again in
-    # any wording; no new prompt text, so the eval's numbers still describe this prompt.
-    known_lines = ([f"- (instruction) {d.text}" for d in mem.directives]
-                   + [f"- (fact) {f.text}" for f in mem.facts]
-                   + [f"- (fact) {t}" for t in mem.forgotten[-FORGOTTEN_KNOWN:]])
-    known = ("Known:\n" + "\n".join(known_lines) + "\n\n") if known_lines else ""
     prompt = EXTRACT_PROMPT.format(char=char, user=user, max_new=max_new,
-                                   known=known, transcript=transcript)
+                                   known=_known(mem), transcript=transcript)
     try:
         raw = await kobold.generate_answer(prompt, {
             "max_length": 260, "temperature": 0.2, "top_p": 0.9, "rep_pen": 1.05})
@@ -452,7 +463,11 @@ def _passes(turns: list, char: str, user: str, budget: int) -> list[str]:
     that each name the speaker (muninn.fold.fold_chunks with label=)."""
     return [text for _end, text in _fold.fold_chunks(
         turns, 0, len(turns), lambda ms: _transcript(ms, char, user), budget,
-        label=lambda m: speaker(m, char, user))]
+        label=lambda m: _speaker_label(m, char, user))]
+
+
+def _speaker_label(m, char: str, user: str) -> str:
+    return speaker(m, char, user)[:LABEL_MAX_CHARS]
 
 
 async def fold(kobold, mem: AssistantMemory, session: ChatSession,
@@ -516,7 +531,11 @@ async def fold(kobold, mem: AssistantMemory, session: ChatSession,
             # turn in a single extraction prompt would have KoboldCPP cut the prompt's
             # front, rules and all, with no error.
             new_d, new_f = [], []
-            for said in _passes(turns, char, user, budget):
+            # The Known block isn't in fold_budget's reserve, and with memory full it can run
+            # to thousands of characters: take it out of the transcript's share, or the
+            # prompt overflows and KoboldCPP cuts the rules off its front.
+            room = max(budget - len(_known(m)), EXTRACT_MIN_CHARS)
+            for said in _passes(turns, char, user, room):
                 if len(new_d) + len(new_f) >= work["left"]:
                     break
                 d, f = await extract(kobold, m, said, char, user,
@@ -543,7 +562,7 @@ async def fold(kobold, mem: AssistantMemory, session: ChatSession,
     run = await _fold.drive(session.messages, start, upto,
                             lambda ms: _transcript(ms, char, user), step,
                             {"mem": mem, "left": max_new}, budget=budget,
-                            label=lambda m: speaker(m, char, user),     # "Brian (continued): "
+                            label=lambda m: _speaker_label(m, char, user),  # "Brian (continued): "
                             clone=lambda w: {"mem": w["mem"].model_copy(deep=True), "left": w["left"]})
     done = run.end
     if run.stopped:
