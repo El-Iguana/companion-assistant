@@ -8,10 +8,10 @@ from Muninn.
 """
 from __future__ import annotations
 
-from services.muninn import fold as _fold
-# The fold budget lives in Muninn (services/muninn, copied from Muninn; MEMORY_CORE_PLAN.md); re-exported here
+from muninn import fold as _fold
+# The fold budget lives in Muninn (JotunheimPress/muninn, pinned in requirements.txt); re-exported here
 # under the names assistant_memory and the tests use.
-from services.muninn.fold import (FOLD_CHARS_PER_TOKEN, FOLD_CONTEXT_TOKENS,  # noqa: F401
+from muninn.fold import (FOLD_CHARS_PER_TOKEN, FOLD_CONTEXT_TOKENS,  # noqa: F401
                          FOLD_RESERVE_TOKENS, FOLD_TRANSCRIPT_CHARS, fold_budget)
 
 from models.schema import ChatSession
@@ -39,13 +39,3 @@ def _transcript(messages, char_name: str, user_name: str) -> str:
         f"{substitute_macros(m.content, char_name, user_name)}"
         for m in messages if m.role in ("char", "user")
     )
-
-
-def _fold_chunks(messages, start: int, upto: int, char_name: str, user_name: str,
-                 budget: int = FOLD_TRANSCRIPT_CHARS) -> list[tuple[int, str]]:
-    """Split [start, upto) into (end_index, transcript) passes that each fit `budget`.
-
-    muninn.fold.fold_chunks, with this app's speaker-labelled transcript. Why the
-    range is split into passes rather than truncated is documented there."""
-    return _fold.fold_chunks(messages, start, upto,
-                             lambda ms: _transcript(ms, char_name, user_name), budget)

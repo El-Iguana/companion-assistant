@@ -14,8 +14,8 @@ from services.kobold import KoboldClient
 # The roleplay label sets (8 core, 28 full) came with Muninn. They stay importable for
 # old data (a stored message's label, sprites generated before), but nothing new uses
 # them: an assistant doesn't fall in love or lose its temper.
-from services.muninn.emotion import CORE_EMOTIONS, EMOTION_VALENCE, FULL_EMOTIONS  # noqa: E402,F401
-from services.muninn.emotion import valence_of as _roleplay_valence  # noqa: E402
+from muninn.emotion import CORE_EMOTIONS, EMOTION_VALENCE, FULL_EMOTIONS  # noqa: E402,F401
+from muninn.emotion import valence_of as _roleplay_valence  # noqa: E402
 
 # What an assistant feels, and how each moves the running mood (-1..1). The voice
 # prompt's [expr:x] beats, the classifier fallback, the VRM face, gestures and arm poses

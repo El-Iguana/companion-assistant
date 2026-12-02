@@ -1,5 +1,5 @@
 import httpx
-from services.muninn.text import strip_reasoning
+from muninn.text import strip_reasoning
 import json
 import re
 import time

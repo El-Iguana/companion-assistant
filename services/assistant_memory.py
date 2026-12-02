@@ -24,7 +24,9 @@ from datetime import datetime, timedelta
 
 from models.schema import (AssistantMemory, CharacterCard, ChatSession,
                            MemoryFact, Persona)
-from services.memory import FOLD_CONTEXT_TOKENS, _fold_chunks, _transcript, fold_budget
+from muninn import fold as _fold
+
+from services.memory import FOLD_CONTEXT_TOKENS, _transcript, fold_budget
 
 MAX_DIRECTIVES = 20       # instructions are few and load-bearing; a long list is a smell
 MAX_FACTS = 40
@@ -460,43 +462,39 @@ async def fold(kobold, mem: AssistantMemory, session: ChatSession,
         return False
 
     char, user = card.name or "Assistant", persona.name or "User"
-    chunks = _fold_chunks(session.messages, start, upto, char, user,
-                          fold_budget(context_tokens))
-    if not chunks:
-        mem.swept_sessions[session.id] = upto
-        mem.updated_at = datetime.now().isoformat()
-        return True
+    gate: dict[int, list] = {}           # a unit's user turns worth reading, decided once per unit
 
-    done, left, lo = start, max_new, start
-    for end, transcript in chunks:
-        # A memory command ("remember…", "forget…") already acted (#22): not read again.
-        users = [m for m in session.messages[lo:end] if m.role == "user" and not m.memory_command]
-        turns = await worth_reading(users) if extract_items else users
+    async def step(work: dict, p: _fold.Pass) -> dict | None:
+        """One fold pass, on a copy of the memory. A turn too long for one pass arrives as
+        several pieces; fold.drive commits them only together, so a failed piece never
+        leaves half a turn in the notes."""
+        m = work["mem"]
+        if p.start not in gate:
+            # A memory command ("remember…", "forget…") already acted (#22): not read again.
+            users = [x for x in session.messages[p.start:p.end]
+                     if x.role == "user" and not x.memory_command]
+            gate[p.start] = (users, await worth_reading(users) if extract_items else users)
+        users, turns = gate[p.start]
         if users and not turns:
             # Fortuna is sure no user turn here holds anything: small talk. The notes stand
             # as they are and no model time is spent (a fold here took ~50 s and returned
             # junk notes). Fortuna down or unsure keeps every turn, so this never fires.
-            done = lo = end
-            continue
+            return work
         prompt = NOTES_PROMPT.format(char=char, user=user,
-                                     notes="\n".join(f"{i}. {n}" for i, n in enumerate(mem.notes, 1)) or "(none)",
-                                     transcript=transcript)
-        try:
-            raw = await kobold.generate_answer(prompt, {
-                "max_length": max_tokens, "temperature": 0.3, "top_p": 0.9, "rep_pen": 1.05})
-        except Exception:
-            break
-        apply_note_changes(mem, raw or "", char, user)
-        done = end
+                                     notes="\n".join(f"{i}. {n}" for i, n in enumerate(m.notes, 1)) or "(none)",
+                                     transcript=p.transcript)
+        raw = await kobold.generate_answer(prompt, {            # raises: drive stops, keeps the rest
+            "max_length": max_tokens, "temperature": 0.3, "top_p": 0.9, "rep_pen": 1.05})
+        apply_note_changes(m, raw or "", char, user)
 
-        if extract_items and left > 0:
-            # USER turns only, and this is the fix for the worst failure the eval
-            # found: on a transcript of pure small talk ("morning" / "just checking
-            # you're awake" / "ok carry on") the extractor stored "Address El Iguana
-            # as Sir" as a standing instruction in ALL THREE runs. Nobody said it —
-            # the assistant says "Sir" in its own replies, and its own politeness got
-            # mined into an instruction to itself. An invented directive is then
-            # injected into every later prompt.
+        if extract_items and work["left"] > 0 and p.final:
+            # Once per turn, on its last piece. USER turns only, and this is the fix for
+            # the worst failure the eval found: on a transcript of pure small talk
+            # ("morning" / "just checking you're awake" / "ok carry on") the extractor
+            # stored "Address El Iguana as Sir" as a standing instruction in ALL THREE
+            # runs. Nobody said it — the assistant says "Sir" in its own replies, and its
+            # own politeness got mined into an instruction to itself. An invented
+            # directive is then injected into every later prompt.
             #
             # The prompt already forbids recording what the assistant said and did
             # not comply, which by now is the expected outcome. Removing the material
@@ -504,25 +502,33 @@ async def fold(kobold, mem: AssistantMemory, session: ChatSession,
             # companion pipeline indexing user turns only, for the same reason —
             # the assistant's replies restate the user wrapped in personality.
             said = _transcript(turns, char, user)
-            new_d, new_f = ((await extract(kobold, mem, said, char, user, max_new=left))
+            new_d, new_f = ((await extract(kobold, m, said, char, user, max_new=work["left"]))
                             if said.strip() else ([], []))
             for t in new_d:
-                mem.directives.append(MemoryFact(text=t, origin="auto"))
+                m.directives.append(MemoryFact(text=t, origin="auto"))
             for t in new_f:
                 kind, expires = await lifetime(t)
-                mem.facts.append(MemoryFact(text=t, origin="auto", kind=kind, expires=expires))
-            left -= len(new_d) + len(new_f)
+                m.facts.append(MemoryFact(text=t, origin="auto", kind=kind, expires=expires))
+            work["left"] -= len(new_d) + len(new_f)
             if new_d or new_f:
                 print(f"[assistant-memory] +{len(new_d)} directive(s) +{len(new_f)} fact(s)",
                       flush=True)
             # Evict oldest AUTO entries only; a hand-written one is never pushed
             # out by something the app decided to remember on its own.
-            for bucket, cap in ((mem.directives, MAX_DIRECTIVES), (mem.facts, MAX_FACTS)):
+            for bucket, cap in ((m.directives, MAX_DIRECTIVES), (m.facts, MAX_FACTS)):
                 while len(bucket) > cap:
                     idx = next((i for i, f in enumerate(bucket) if f.origin == "auto"), 0)
                     bucket.pop(idx)
-        lo = end
+        return work
 
+    run = await _fold.drive(session.messages, start, upto,
+                            lambda ms: _transcript(ms, char, user), step,
+                            {"mem": mem, "left": max_new}, budget=fold_budget(context_tokens),
+                            clone=lambda w: {"mem": w["mem"].model_copy(deep=True), "left": w["left"]})
+    done = run.end
+    if run.units:                        # copy what was committed back into the caller's object
+        for name in type(mem).model_fields:
+            setattr(mem, name, getattr(run.state["mem"], name))
     if done <= start:
         return False
     mem.swept_sessions[session.id] = done

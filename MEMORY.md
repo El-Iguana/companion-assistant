@@ -77,7 +77,9 @@ in the transcript to explain it.
 ### Folding
 
 `fold()` keeps a per-session high-water mark (`swept_sessions`) and reads the range in chunked
-passes (`memory._fold_chunks`, `muninn.fold`), writing directives, facts and notes, never a narrative.
+passes (`muninn.fold.drive`), writing directives, facts and notes, never a narrative. A turn too long
+for one pass is folded in several, and committed only when all of them land: a failed piece leaves
+none of that turn in the notes, and its facts are extracted once, after its last piece.
 Two kinds of fold fire it. The chat flow folds at the `summarize_after` threshold, all but
 `keep_recent` turns (advancing `session.memory.last_summarized_index` so the prompt cannot grow
 without bound, while `session.memory.summary` stays **empty**: there must be no prose to inject).

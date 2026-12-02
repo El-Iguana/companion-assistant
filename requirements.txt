@@ -12,3 +12,6 @@ mutagen>=1.47.0          # music files' BPM tags (#114)
 faster-whisper>=1.0.0
 # The new page (PYTINCTURE_PLAN.md). wapyt is built in the Containerfile (not on PyPI).
 pytincture==1.0.0
+# Muninn: shared memory library (public, MIT). A release tarball rather than git+, because the
+# image has no git. Bump the tag to move to a new release; CHANGELOG.md in that repo says what changed.
+muninn @ https://github.com/JotunheimPress/muninn/archive/refs/tags/v0.1.0a2.tar.gz
