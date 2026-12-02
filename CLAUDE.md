@@ -230,7 +230,7 @@ services/
                         #   in-house (PyAV 19 breaks faster-whisper 1.2's decoder — see _wav_samples)
   auth.py               # scrypt password hash + HMAC-signed session token (stdlib only)
                         # Muninn (context, fold, emotion, text) is a dependency: JotunheimPress/muninn,
-                        #   public MIT, pinned to a release tarball in requirements.txt (v0.1.0a2). Fix
+                        #   public MIT, pinned to a release tarball in requirements.txt (v0.1.0a3). Fix
                         #   bugs there and bump the tag; the notes fold runs on muninn.fold.drive.
 appcode/                # pytincture modules_path: pantheon.py (the page), ui/ (screens), bff/ (BFF classes),
                         #   static/pantheon.css (served at /pstatic), wapyt-99.99.99-*.whl (git-ignored)

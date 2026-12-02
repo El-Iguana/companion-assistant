@@ -1,5 +1,5 @@
 """assistant_memory.fold on muninn's fold.drive: a turn too long for one pass is folded whole or
-not at all, and its facts are extracted once (muninn 0.1.0a2, JotunheimPress/muninn#11)."""
+not at all, and its facts are extracted once (muninn fold.drive and label=, JotunheimPress/muninn#11, #14)."""
 import asyncio
 
 from models.schema import AssistantMemory, CharacterCard, ChatMessage, ChatSession, Persona
@@ -84,4 +84,40 @@ def test_every_piece_of_a_long_turn_names_its_speaker(monkeypatch):
     for t in pieces:
         assert "Brian: alpha" in t or "Brian (continued): " in t, t[:80]
     budget = assistant_memory.fold_budget(CTX)
-    assert all(len(t) <= budget + 40 for kind, t in k.transcripts if kind == "extract")
+    for kind, t in k.transcripts:                # every piece, prefix included, fits
+        if kind == "notes":
+            t = t.split("Conversation:\n", 1)[-1] if "Conversation:\n" in t else t
+        assert len(_transcript_of(t)) <= budget, (kind, len(_transcript_of(t)))
+
+
+def _transcript_of(text: str) -> str:
+    """The transcript a prompt carried: from its first speaker label to the next blank line."""
+    i = min((text.find(x) for x in ("Brian: ", "Brian (continued): ", "Mira: ") if x in text),
+            default=0)
+    return text[i:].split("\n\n", 1)[0]
+
+
+def test_a_full_memory_leaves_the_extraction_prompt_inside_the_window(monkeypatch):
+    from models.schema import MemoryFact
+
+    full = AssistantMemory(facts=[MemoryFact(text=f"Fact {i}: " + "x" * 180, origin="auto")
+                                  for i in range(15)])
+    k, s = Kobold(), _session()
+    _fold(k, full, s, monkeypatch)
+    budget = assistant_memory.fold_budget(CTX)
+    known = len(assistant_memory._known(full))
+    assert known > 2000
+    for kind, t in k.transcripts:
+        if kind == "extract":
+            assert len(_transcript_of(t)) <= max(budget - known, assistant_memory.EXTRACT_MIN_CHARS)
+
+
+def test_a_huge_speaker_name_still_labels_every_piece(monkeypatch):
+    k, mem, s = Kobold(), AssistantMemory(), _session()
+    monkeypatch.setattr(assistant_memory, "worth_reading", lambda turns: asyncio.sleep(0, turns))
+    monkeypatch.setattr(assistant_memory, "lifetime", lambda t: asyncio.sleep(0, ("", "")))
+    name = "Brian" + "n" * 3000
+    asyncio.run(assistant_memory.fold(k, mem, s, CharacterCard(name="Mira"), Persona(name=name),
+                                      context_tokens=CTX))
+    later = [t for kind, t in k.transcripts if kind == "notes" and "(continued): " in t]
+    assert later and all(name[:assistant_memory.LABEL_MAX_CHARS] + " (continued): " in t for t in later)
