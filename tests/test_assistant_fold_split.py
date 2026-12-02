@@ -1,5 +1,5 @@
 """assistant_memory.fold on muninn's fold.drive: a turn too long for one pass is folded whole or
-not at all, and its facts are extracted once (muninn 0.1.0a2, JotunheimPress/muninn#11)."""
+not at all, and its facts are extracted once (muninn fold.drive and label=, JotunheimPress/muninn#11, #14)."""
 import asyncio
 
 from models.schema import AssistantMemory, CharacterCard, ChatMessage, ChatSession, Persona

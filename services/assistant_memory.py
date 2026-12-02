@@ -447,25 +447,12 @@ async def worth_reading(user_turns: list) -> list:
     return keep
 
 
-def _labelled(p: _fold.Pass, messages, char: str, user: str) -> str:
-    """The pass's transcript, with the speaker named again on the later pieces of a turn too
-    long for one pass: muninn cuts the rendered turn at whitespace, so only piece 1 starts
-    with "Brian:", and the model can't tell who said the rest."""
-    if p.piece == 1:
-        return p.transcript
-    return f"{speaker(messages[p.end - 1], char, user)} (continued): {p.transcript}"
-
-
 def _passes(turns: list, char: str, user: str, budget: int) -> list[str]:
     """`turns` as transcripts that each fit `budget`, a turn too long for one cut in pieces
-    (muninn.fold.fold_chunks), every piece starting with its speaker."""
-    out = []
-    for _end, text in _fold.fold_chunks(turns, 0, len(turns),
-                                        lambda ms: _transcript(ms, char, user), budget):
-        if not any(text.startswith(f"{speaker(t, char, user)}:") for t in turns):
-            text = f"{user} (continued): {text}"
-        out.append(text)
-    return out
+    that each name the speaker (muninn.fold.fold_chunks with label=)."""
+    return [text for _end, text in _fold.fold_chunks(
+        turns, 0, len(turns), lambda ms: _transcript(ms, char, user), budget,
+        label=lambda m: speaker(m, char, user))]
 
 
 async def fold(kobold, mem: AssistantMemory, session: ChatSession,
@@ -505,7 +492,7 @@ async def fold(kobold, mem: AssistantMemory, session: ChatSession,
             return work
         prompt = NOTES_PROMPT.format(char=char, user=user,
                                      notes="\n".join(f"{i}. {n}" for i, n in enumerate(m.notes, 1)) or "(none)",
-                                     transcript=_labelled(p, session.messages, char, user))
+                                     transcript=p.transcript)
         raw = await kobold.generate_answer(prompt, {            # raises: drive stops, keeps the rest
             "max_length": max_tokens, "temperature": 0.3, "top_p": 0.9, "rep_pen": 1.05})
         apply_note_changes(m, raw or "", char, user)
@@ -556,6 +543,7 @@ async def fold(kobold, mem: AssistantMemory, session: ChatSession,
     run = await _fold.drive(session.messages, start, upto,
                             lambda ms: _transcript(ms, char, user), step,
                             {"mem": mem, "left": max_new}, budget=budget,
+                            label=lambda m: speaker(m, char, user),     # "Brian (continued): "
                             clone=lambda w: {"mem": w["mem"].model_copy(deep=True), "left": w["left"]})
     done = run.end
     if run.stopped:

@@ -14,5 +14,5 @@ faster-whisper>=1.0.0
 pytincture==1.0.0
 # Muninn: shared memory library (public, MIT). An archive rather than git+, because the image has
 # no git, and by commit rather than tag so a moved tag can't change the build. This commit is
-# release v0.1.0a2; to move, use the new tag's commit (CHANGELOG.md in that repo says what changed).
-muninn @ https://github.com/JotunheimPress/muninn/archive/00a015009ee71c8dddeca51a27c8fdac0119a09c.tar.gz
+# release v0.1.0a3; to move, use the new tag's commit (CHANGELOG.md in that repo says what changed).
+muninn @ https://github.com/JotunheimPress/muninn/archive/b5d9ff90675d9497ddefc426b087fa14117f423e.tar.gz
