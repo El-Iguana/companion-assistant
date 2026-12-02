@@ -132,3 +132,21 @@ def test_best_effort_code_cant_swallow_the_yield(cur, session, monkeypatch):
     asyncio.run(main._memory_job(cur, session.id))
     assert carried_on == []
     assert main._memory_yields[session.id] == 1
+
+
+def test_a_fold_that_stops_part_way_marks_only_what_it_folded(cur, session, model, monkeypatch):
+    from models.schema import ChatMessage
+
+    s = main._load(cur.sessions, session.id, ChatSession)
+    s.messages = [ChatMessage(role="user" if i % 2 == 0 else "char", content=f"turn {i}")
+                  for i in range(40)]
+    s.memory.last_summarized_index = 0
+    main._save(s, cur.sessions)
+
+    async def fold(kobold, mem, session, card, persona, upto=None, **k):
+        mem.swept_sessions[session.id] = 6          # a pass failed after turn 6
+        return True
+    monkeypatch.setattr(main.assistant_memory, "fold", fold)
+    monkeypatch.setattr(main, "_store_fold", lambda *a: None)
+    asyncio.run(main._maintain_memory(cur, session.id, pressure=True))
+    assert main._load(cur.sessions, session.id, ChatSession).memory.last_summarized_index == 6

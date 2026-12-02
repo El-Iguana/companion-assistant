@@ -1611,7 +1611,11 @@ async def _maintain_memory(cur: Ctx, session_id: str, kobold=kobold, pressure: b
                 extract_items=st.auto_facts_enabled,
                 max_new=st.auto_facts_max_new, context_tokens=window):
             _store_fold(cur, am0, am)
-            session.memory.last_summarized_index = fold_end
+            # Only as far as the fold got: one stopped part-way (a failed pass) must not
+            # mark the turns it never read as summarized, or they leave the prompt unread.
+            session.memory.last_summarized_index = max(
+                session.memory.last_summarized_index,
+                min(fold_end, am.swept_sessions.get(session.id, fold_end)))
     _apply_memory(cur, session, basis)
 
 

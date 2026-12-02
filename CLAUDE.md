@@ -221,17 +221,17 @@ services/
   kobold.py             # KoboldCPP client. chat_generate_stream() = OpenAI SSE + auto-continue (2 rounds)
   card_io.py            # V2/V3 PNG (tEXt chara/ccv3) + JSON import/export
   prompt_builder.py     # macros, DEFAULT_ASSISTANT, lorebook scan, memory + date/time, the trailing note
-  context.py            # the context window: services/muninn/context.py + this app's CONTEXT_SIZES
-  memory.py             # what the assistant fold shares: needs_summary, the transcript, fold_chunks/budget
+  context.py            # the context window: muninn.context + this app's CONTEXT_SIZES
+  memory.py             # what the assistant fold shares: needs_summary, the transcript, fold_budget (the fold runs on muninn.fold.drive)
   assistant_memory.py   # assistant memory: directives + facts + task notes (fold, extract, block)
   expressions.py        # the assistant emotion set, valence, classify() a reply, card_emotions()
   tts.py                # local TTS (ONNX/CPU) — Kokoro + Piper (`piper:<name>`), text -> WAV, strips *action* narration
   stt.py                # local faster-whisper STT (base.en, CPU int8) — audio bytes -> text; WAV decoded
                         #   in-house (PyAV 19 breaks faster-whisper 1.2's decoder — see _wav_samples)
   auth.py               # scrypt password hash + HMAC-signed session token (stdlib only)
-  muninn/              # COPIED from Muninn (JotunheimPress/muninn, private) at 0b61f3d on 2026-11-23, so a
-                        #   public Cantinero builds on its own: context, fold, emotion, text. Not synced
-                        #   either way; fix it here. Tests: tests/test_muninn_*.py (copied with it)
+                        # Muninn (context, fold, emotion, text) is a dependency: JotunheimPress/muninn,
+                        #   public MIT, pinned to a release tarball in requirements.txt (v0.1.0a2). Fix
+                        #   bugs there and bump the tag; the notes fold runs on muninn.fold.drive.
 appcode/                # pytincture modules_path: pantheon.py (the page), ui/ (screens), bff/ (BFF classes),
                         #   static/pantheon.css (served at /pstatic), wapyt-99.99.99-*.whl (git-ignored)
 pantheon_web/           # server-side plain modules (never shipped to the browser): auth (login hook) ·
