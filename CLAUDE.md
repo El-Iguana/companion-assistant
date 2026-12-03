@@ -229,8 +229,8 @@ services/
   stt.py                # local faster-whisper STT (base.en, CPU int8) — audio bytes -> text; WAV decoded
                         #   in-house (PyAV 19 breaks faster-whisper 1.2's decoder — see _wav_samples)
   auth.py               # scrypt password hash + HMAC-signed session token (stdlib only)
-                        # Muninn (context, fold, emotion, text) is a dependency: JotunheimPress/muninn,
-                        #   public MIT, pinned to a release tarball in requirements.txt (v0.1.0a3). Fix
+                        # Muninn (context, fold, facts, emotion, text) is a dependency: JotunheimPress/muninn,
+                        #   public MIT, pinned to a release tarball in requirements.txt (v0.1.0a4). Fix
                         #   bugs there and bump the tag; the notes fold runs on muninn.fold.drive.
 appcode/                # pytincture modules_path: pantheon.py (the page), ui/ (screens), bff/ (BFF classes),
                         #   static/pantheon.css (served at /pstatic), wapyt-99.99.99-*.whl (git-ignored)
@@ -939,7 +939,9 @@ gestures) · ✅ **desktop mode** · ✅ multi-user · ✅ Mira seeded into new 
   - A failure turns Fortuna off for 60 s; it is never an error. Tests set `FORTUNA=off`.
   - Each turn logs `[turn] <session> <s>: …` with where the time went.
   - **The memory gate:** `assistant_memory.worth_reading` leaves out of extraction the user turns
-    Fortuna is at least 0.9 sure hold nothing to remember (#52, #53; Memory Phase 7 #23).
+    Fortuna is at least 0.9 sure hold nothing to remember (#52, #53; Memory Phase 7 #23). Since
+    Muninn 0.1.0a4 it runs `muninn.facts.worth_reading` with `fortuna.choose`, with this app's
+    measured question and labels.
 - **Memory Phase 7** — memory belongs to the bartender, not the chat: shared basics about the
   user plus per-bartender instructions and notes, folds per episode (voice-friendly), tiered
   per-turn recall, memory commands. Plan in `MEMORY_PLAN.md` → Phase 7, issues #15–#23, ✅ all

@@ -113,7 +113,8 @@ chat's transcript let folding chat B drop a thread only chat A knew about.
 - **The silent drop is gone:** before, the newest facts were the ones cut once the store was full.
 
 **Facts that end (Memory Phase 7, #20, 2026-11-23).** A new fact gets a lifetime from
-`assistant_memory.lifetime`:
+`assistant_memory.lifetime` (since Muninn 0.1.0a4 a wrapper on `muninn.facts.lifetime`, passing
+`fortuna.choose` as the choice backend; the rules are unchanged):
 - Fortuna decides lasting or time-bound (at 0.6 or more); without Fortuna, time words in the text
   decide.
 - `expires_from` reads the end date: "tomorrow", "next weekend", "on Thursday", "the 28th", "in
