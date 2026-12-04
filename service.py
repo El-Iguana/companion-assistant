@@ -171,7 +171,9 @@ def build_web_app():
         session_https_only=False,
         allow_microphone=True,           # hands-free and push-to-talk (Phase 6)
         session_secret=_session_secret(),
-        cookie_namespace="pantheon",
+        # Its own: browsers share cookies across ports, and another app on this host using "pantheon"
+        # signed this one out on every sign-in there (2026-12-04).
+        cookie_namespace="cantinero",
         max_request_body_bytes=REQUEST_MAX_BYTES,  # VRM uploads; see REQUEST_MAX_BYTES
         environment={
             # Pantheon's own accounts and scrypt hashes (pantheon_web/auth.py).
