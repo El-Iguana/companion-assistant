@@ -199,7 +199,7 @@ async def stt(request: Request, file: UploadFile = File(...), strict: str = Form
 
 @router.get("/card/{card_id}/avatar.vrm")
 async def avatar(card_id: str, request: Request):
-    """This card's 3D model (``main.get_avatar``: filename only, never outside data/vrm)."""
+    """This card's 3D model (``main.get_avatar``: filename only, never outside a models folder)."""
     import main
 
     if not _ID.match(card_id):
@@ -209,7 +209,7 @@ async def avatar(card_id: str, request: Request):
 
 @router.get("/vrm")
 async def vrm_list(request: Request):
-    """Models in data/vrm with their audits (the avatar harness, static/avatar-test.html)."""
+    """Models (yours, then the bundled ones) with their audits (the avatar harness)."""
     import main
 
     _ctx(request)

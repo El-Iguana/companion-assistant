@@ -186,7 +186,7 @@ Traps, all measured:
   fail with a bare 413. `service.py` passes `max_request_body_bytes` in the `PytinctureConfig`:
   given a config object, pytincture uses only its values and **ignores** the
   `MAX_REQUEST_BODY_BYTES` environment variable (an env-only fix silently did nothing).
-  `main.upload_vrm` streams to `data/vrm/.upload-*.part` 1 MiB at a time, stops past the limit,
+  `main.upload_vrm` streams to `<models folder>/.upload-*.part` 1 MiB at a time, stops past the limit,
   audits from the header only (`vrm.audit_file` reads the glb header + JSON chunk, never the
   textures), renames into place, and leaves nothing behind on refusal. The Studio checks the size
   before sending. Tests: `tests/test_vrm_upload.py`.
@@ -201,6 +201,26 @@ Traps, all measured:
   passes `--platform linux/amd64` so a wrongly-cached base can't slip in (a `python:3.12-slim`
   cached as arm64 had Iguana running under emulation until 2026-10-27). Compose installs build
   for their own machine — Apple Silicon included — so the Containerfile must stay unpinned.
+
+### The user's own files (USER_DATA_ROOT_PLAN.md, 2026-12-06)
+
+The 3D models a user imports and the dance clips they add live in the JotunheimPress user data
+root, **`~/jotunheimPress/companion-assistant/models/`** and **`…/dance/`** (`services/userdata.py`;
+jp-parent `docs/design-user-data-root.md`), so they survive `stack frontend remove` and can be
+copied in and out with a file manager. Everything else (accounts, characters, sessions, memory,
+settings, and the bundled models and clips) stays in `data/`.
+
+- **Root:** `JOTUNHEIM_USER_ROOT`, else `~/jotunheimPress` on a host. `run-podman.sh` mounts it at
+  `/root/jotunheimPress` and sets the variable; the stack passes the host path. A container
+  started without it (compose) has no user folder: everything stays in `data/`, as before.
+- **Lookup:** user folder first, then `data/` (`main._vrm_dirs` / `_vrm_find`, `dance.folders`);
+  a name in both is the user's, listed once. Imports and `scripts/dance/convert.py` write to the
+  user folder, made then; an import is renamed if its name is taken in either folder.
+- **Moving old imports:** `run-podman.sh` moves a `.vrm` from `data/vrm/` or a clip from
+  `data/dance/` that is neither bundled nor marked `.seeded-<name>`, once; a name already in the
+  user folder stays in `data/` and is named.
+- Tests: `tests/test_user_files.py`, `tests/test_run_podman.py`; `conftest.py` points
+  `JOTUNHEIM_USER_ROOT` at a throwaway folder.
 
 ## Container topology
 
@@ -260,7 +280,8 @@ scripts/web-dev.sh      # run the app host-side against a scratch library (:7877
 scripts/vrm/            # Blender + VRM Add-on: custom expressions, texture repaint (built Butler2/3) — README.md
 data/auth/  secret · users/<uid>.json                    # accounts + signing secret (global)
 data/u/<uid>/  characters/ personas/ sessions/ settings/ assistant/  # per-user isolated library
-data/vrm/               # avatar models, shared by all users; baseline.vrm and pix.vrm (Mira's) are tracked
+data/vrm/               # the bundled avatar models, shared by all users; baseline.vrm and pix.vrm (Mira's) are tracked
+~/jotunheimPress/companion-assistant/models/  # models the user imports; dance/ = clips they add (services/userdata.py)
 seed/characters/        # example cards put into every NEW library (mira.json); baked into the image
 models/kokoro/          # baked: kokoro-v1.0.onnx + voices-v1.0.bin (TTS)
 models/piper/           # MOUNTED ro from ../jarvis — one .onnx + .onnx.json per Piper voice

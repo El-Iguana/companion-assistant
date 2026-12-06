@@ -23,7 +23,8 @@ On the server (amd-halo), from the repo:
     --name "Hip Hop" --source "Mixamo, Hip Hop Dancing"
 ```
 
-This writes `data/dance/hip-hop.json` and prints the tempo it measured. The clip is marked
+This writes `hip-hop.json` to your dance folder, `~/jotunheimPress/companion-assistant/dance/` (`--out` puts it
+elsewhere; `JOTUNHEIM_USER_ROOT` moves the whole folder), and prints the tempo it measured. The clip is marked
 `"license": "local"` (the default).
 
 Useful options:
@@ -42,4 +43,5 @@ until her steps match a song you know. Auto mode also uses it for songs whose te
 
 ## Removing a clip
 
-Delete its file from `data/dance/`.
+Delete its file from `~/jotunheimPress/companion-assistant/dance/`. The bundled clips are in `data/dance/`; one deleted
+there stays deleted.

@@ -55,8 +55,10 @@ docker compose logs companion-assistant  # the first ADMIN password
 - Cantinero itself needs **no GPU**: its own models (TTS, STT) are CPU/ONNX, baked into the image.
   The first build downloads ~480 MB of them: Kokoro TTS (338 MB) and faster-whisper `base.en`
   (141 MB).
-- Everything a user makes lives in the `companion-assistant-data` volume (compose) or the `data/`
-  folder (`run-podman.sh`). `manage.py` checks the backends and resets passwords.
+- Accounts, characters, chats and memory live in the `companion-assistant-data` volume (compose)
+  or the `data/` folder (`run-podman.sh`). With `run-podman.sh`, 3D models you import and dance
+  clips you add go to `~/jotunheimPress/companion-assistant/models/` and `…/dance/`, the folder every JotunheimPress app
+  keeps your files in. `manage.py` checks the backends and resets passwords.
 
 With [AI Ecosystem](https://github.com/JotunheimPress/ai_ecosystem) (`ai-stack`) on the Linux workstation, `stack up`
 then `stack companion-assistant`. It runs `run-podman.sh`, which joins the `ai-net` network when it
@@ -92,13 +94,15 @@ Runs as a Podman container on the shared `ai-net` network.
 
 Data lives under `data/` (git-ignored): `data/auth/` (accounts + session keys) and
 `data/u/<user>/` (each user's isolated library). It's a bind mount, so it survives rebuilds — and
-it's the thing to back up. Code is baked into the image, so rebuild after editing it. See
+it's the thing to back up, with your imported models and dance clips in
+`~/jotunheimPress/companion-assistant/` (`JOTUNHEIM_USER_ROOT` moves it; the AI Ecosystem stack sets it).
+Those survive removing the app. Code is baked into the image, so rebuild after editing it. See
 [`CLAUDE.md`](CLAUDE.md) for the full internals.
 
 ## Note
 
 Local and private by design. Intended for personal, self-hosted use. The bundled avatars are Pix (Mira's)
-and pixiv's redistributable sample `baseline.vrm`; models you import stay in your own `data/vrm/`.
+and pixiv's redistributable sample `baseline.vrm`; models you import stay in your own `~/jotunheimPress/companion-assistant/models/`.
 
 ## License
 
@@ -109,5 +113,5 @@ use; `data/vrm/baseline.vrm` is pixiv's redistributable VRM sample under pixiv's
 (via [codepawl/cmu-mocap-glb](https://huggingface.co/datasets/codepawl/cmu-mocap-glb)), free to include in a
 product but not to resell, even converted: *The data used in this project was obtained from mocap.cs.cmu.edu.
 The database was created with funding from NSF EIA-0196217.* Dance clips you add yourself (e.g. Mixamo's,
-`docs/dance-clips.md`) stay in your own `data/dance/`. The models the image downloads when it builds (Kokoro, faster-whisper)
+`docs/dance-clips.md`) stay in your own `~/jotunheimPress/companion-assistant/dance/`. The models the image downloads when it builds (Kokoro, faster-whisper)
 keep their own licenses as well.
