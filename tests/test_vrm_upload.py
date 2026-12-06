@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from starlette.datastructures import UploadFile
 
 import main
-from services import vrm
+from services import userdata, vrm
 
 BASELINE = Path(__file__).resolve().parents[1] / "data" / "vrm" / "baseline.vrm"
 
@@ -36,8 +36,13 @@ def _upload(data: bytes, name: str = "model.vrm"):
     return asyncio.run(main.upload_vrm(UploadFile(file=io.BytesIO(data), filename=name), None))
 
 
+def _imports() -> Path:
+    """Where an import lands: the user's folder (a throwaway one in tests, conftest.py)."""
+    return userdata.models_dir()
+
+
 def _leftovers():
-    return [p.name for p in main._vrm_dir().glob(".upload-*")]
+    return [p.name for p in _imports().glob(".upload-*")] if _imports().is_dir() else []
 
 
 def test_audit_reads_only_the_header(tmp_path, monkeypatch):
@@ -69,11 +74,11 @@ def test_a_good_model_is_kept_without_replacing_one(monkeypatch):
     try:
         assert first["name"] == "upload-test.vrm" and second["name"] == "upload-test-1.vrm"
         assert first["usable"] and first["size"] == len(data)
-        assert (main._vrm_dir() / "upload-test.vrm").read_bytes() == data
+        assert (_imports() / "upload-test.vrm").read_bytes() == data
         assert _leftovers() == []
     finally:
         for n in ("upload-test.vrm", "upload-test-1.vrm"):
-            (main._vrm_dir() / n).unlink(missing_ok=True)
+            (_imports() / n).unlink(missing_ok=True)
 
 
 def test_too_large_is_refused_while_streaming(monkeypatch):

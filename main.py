@@ -669,7 +669,7 @@ async def copy_to_user(uid: str, body: dict, admin: User = Depends(require_admin
     out = []
     for kind, copy in copies:
         note = ""
-        if kind == "character" and copy.vrm and not (_vrm_dir() / Path(copy.vrm).name).is_file():
+        if kind == "character" and copy.vrm and not _vrm_find(copy.vrm):
             note = f"VRM model {copy.vrm} is missing"
         _save(copy, folders[kind][1])
         out.append({"kind": kind, "id": copy.id, "name": copy.name, "note": note})
@@ -824,15 +824,35 @@ def _vrm_dir() -> Path:
     return d
 
 
-def _vrm_path(name: str) -> Path:
-    """Resolve a model name to a path inside data/vrm, or 404.
+def _vrm_dirs() -> list[Path]:
+    """Where models are looked up, in order: the user's folder
+    (``~/jotunheimPress/companion-assistant/models/``, where imports go), then data/vrm/ with
+    the bundled ones. A name in both is the user's. USER_DATA_ROOT_PLAN.md."""
+    from services import userdata
 
-    Basename only, then resolved and prefix-checked: a name is user input and
-    must not be able to address anything outside the models directory.
-    """
-    base = _vrm_dir().resolve()
-    path = (base / Path(name).name).resolve()
-    if not str(path).startswith(str(base)) or not path.is_file():
+    mine = userdata.models_dir()
+    return ([mine] if mine is not None else []) + [_vrm_dir()]
+
+
+def _vrm_find(name: str) -> Path | None:
+    """A model name's file, or None. Basename only, then resolved and prefix-checked: a name
+    is user input and must not be able to address anything outside a models directory."""
+    if not name:
+        return None
+    for d in _vrm_dirs():
+        if not d.is_dir():
+            continue
+        base = d.resolve()
+        path = (base / Path(name).name).resolve()
+        if path.parent == base and path.is_file():
+            return path
+    return None
+
+
+def _vrm_path(name: str) -> Path:
+    """Resolve a model name to its file (user folder, then data/vrm), or 404."""
+    path = _vrm_find(name)
+    if path is None:
         raise HTTPException(404, "model not found")
     return path
 
@@ -840,8 +860,12 @@ def _vrm_path(name: str) -> Path:
 @app.get("/api/vrm")
 async def list_vrm(_: User = Depends(current_user)):
     """Avatar models available to assign to a card, each with its audit."""
-    out = []
-    for f in sorted(_vrm_dir().glob("*.vrm")):
+    out, seen = [], set()
+    files = []
+    for d in _vrm_dirs():
+        if d.is_dir():
+            files += [f for f in d.glob("*.vrm") if f.name not in seen and not seen.add(f.name)]
+    for f in sorted(files, key=lambda f: f.name):
         try:
             out.append(vrm.audit_file(f))
         except Exception as e:                      # noqa: BLE001
@@ -862,8 +886,14 @@ async def upload_vrm(file: UploadFile = File(...), _: User = Depends(current_use
 
     Streamed: copied to a part file a megabyte at a time (stopping once it passes
     vrm.MAX_BYTES), audited from its header alone (vrm.audit_file never reads the
-    textures), then renamed into place. A 100 MB model used to sit in memory whole."""
-    d = _vrm_dir()
+    textures), then renamed into place. A 100 MB model used to sit in memory whole.
+
+    It goes to the user's folder (``~/jotunheimPress/companion-assistant/models/``, made
+    now), or data/vrm/ when there is none (a container without a user data root)."""
+    from services import userdata
+
+    d = userdata.models_dir() or _vrm_dir()
+    d.mkdir(parents=True, exist_ok=True)
     part = d / f".upload-{uuid.uuid4().hex}.part"     # dot-file: never listed as a model
     try:
         size = 0
@@ -887,7 +917,7 @@ async def upload_vrm(file: UploadFile = File(...), _: User = Depends(current_use
             name = "model" + name
         dest = d / name
         stem, i = dest.stem, 1
-        while dest.exists():                        # never silently replace a model
+        while dest.exists() or _vrm_find(dest.name):    # never replace or hide a model
             dest = d / f"{stem}-{i}.vrm"
             i += 1
         part.replace(dest)
@@ -934,9 +964,9 @@ async def get_avatar(card_id: str, cur: Ctx = Depends(get_ctx)):
         raise HTTPException(404, "card not found")
     if not card.vrm:
         raise HTTPException(404, "card is on the sprite tier")
-    # Filename only — never let a card walk out of the models dir.
-    path = (_vrm_dir() / Path(card.vrm).name).resolve()
-    if not str(path).startswith(str(_vrm_dir().resolve())) or not path.is_file():
+    # Filename only — never let a card walk out of the models dirs.
+    path = _vrm_find(card.vrm)
+    if path is None:
         raise HTTPException(404, "model file missing")
     # Same URL, different bytes whenever the card is pointed at another model,
     # so it must not be cached by the view that loads it.

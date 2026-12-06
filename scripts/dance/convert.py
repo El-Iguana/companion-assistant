@@ -2,7 +2,7 @@
 """Turn a motion-capture clip into a Cantinero dance clip (#120): the VRM humanoid's own
 bone rotations, so the avatar page plays it on any model with no retargeting of its own.
 
-    python scripts/dance/convert.py SRC.glb --out data/dance --name "Macarena" \\
+    python scripts/dance/convert.py SRC.glb --name "Macarena" \\
         --source "CMU mocap, subject 143 trial 35" --license "CMU-Mocap" --credit "..."
     python scripts/dance/convert.py "Hip Hop Dancing.fbx" --name "Hip Hop" --source "Mixamo"
 
@@ -524,10 +524,23 @@ def write(out_dir: Path, data: dict) -> Path:
     return p
 
 
+def _default_out() -> Path:
+    """The user's dance folder (services/userdata.py), else data/dance as before."""
+    import sys as _sys
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    try:
+        from services import userdata
+    except ImportError:
+        return Path("data/dance")
+    return userdata.dance_dir() or Path("data/dance")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("src", type=Path)
-    ap.add_argument("--out", type=Path, default=Path("data/dance"))
+    ap.add_argument("--out", type=Path, default=_default_out(),
+                    help="where the clip goes (default: your folder, ~/jotunheimPress/companion-assistant/dance)")
     ap.add_argument("--name", required=True)
     ap.add_argument("--style", default="")
     ap.add_argument("--source", required=True)

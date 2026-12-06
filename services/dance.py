@@ -6,9 +6,12 @@ a loop of whole bars. The page lists them (``GET /pmedia/dance``), fetches the o
 (``GET /pmedia/dance/<id>.json``) and matches each to the song's tempo. With none here, she
 dances the generated way (static/js/vtuber.mjs, #115).
 
-The folder is the library's (the data mount, like ``data/vrm/``). Clips the user adds for
-themselves (Mixamo, #121) live here too and are never in the repo. The bundled ones (#122) are
-in ``seed/dance/`` (CMU mocap: free to include in a product, with the credit) and copied in.
+Clips the user adds for themselves (Mixamo, #121) live in their own folder,
+``~/jotunheimPress/companion-assistant/dance/`` (``services/userdata.py``,
+USER_DATA_ROOT_PLAN.md), and are never in the repo. The bundled ones (#122) are in
+``seed/dance/`` (CMU mocap: free to include in a product, with the credit) and copied into
+``data/dance/``, the library's (the data mount, like ``data/vrm/``). A clip is looked up in the
+user's folder first; a container without a user data root keeps everything in ``data/dance/``.
 """
 from __future__ import annotations
 
@@ -47,6 +50,14 @@ def folder() -> Path:
     return d
 
 
+def folders() -> list[Path]:
+    """Where clips are looked up, in order: the user's folder, then data/dance/."""
+    from services import userdata
+
+    mine = userdata.dance_dir()
+    return ([mine] if mine is not None else []) + [folder()]
+
+
 def _summary(p: Path) -> dict | None:
     try:
         mtime = p.stat().st_mtime
@@ -69,11 +80,15 @@ def _summary(p: Path) -> dict | None:
 
 
 def clips() -> list[dict]:
-    """Every usable clip, by name."""
-    d = folder()
-    if not d.is_dir():
-        return []
-    out = [s for p in sorted(d.glob("*.json")) if ID.match(p.stem) and (s := _summary(p))]
+    """Every usable clip, by name; an id in both folders is the user's."""
+    out, seen = [], set()
+    for d in folders():
+        if not d.is_dir():
+            continue
+        for p in sorted(d.glob("*.json")):
+            if p.stem not in seen and ID.match(p.stem) and (s := _summary(p)):
+                seen.add(p.stem)
+                out.append(s)
     return sorted(out, key=lambda s: s["name"].lower())
 
 
@@ -124,5 +139,8 @@ def set_tempo(clip_id: str, bpm: float) -> dict:
 def path_of(clip_id: str) -> Path | None:
     if not ID.match(clip_id or ""):
         return None
-    p = folder() / f"{clip_id}.json"
-    return p if _summary(p) else None
+    for d in folders():
+        p = d / f"{clip_id}.json"
+        if _summary(p):
+            return p
+    return None

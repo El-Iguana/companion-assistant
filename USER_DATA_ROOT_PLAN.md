@@ -63,7 +63,7 @@ None.
 
 ## Steps
 
-### [ ] S-1: Models and clips are found in, and saved to, the user folder
+### [x] S-1: Models and clips are found in, and saved to, the user folder
 - Files: new `services/userdata.py`; `main.py` (`_vrm_dir` and its callers),
   `services/dance.py`; tests.
 - Interfaces: `userdata.root() -> Path | None`; `userdata.models_dir()` and
@@ -77,6 +77,7 @@ None.
   `pytest -q tests` pass.
 - Needs: nothing.
 - Ticket: #167
+- Done 2026-12-06: pytest → 560 passed (11 new in test_user_files.py: resolution, container fallback, a listing creates nothing, upload to the user folder, an upload never hides a bundled name, each model listed once with the user's copy winning, traversal refused, delete with the in-use check, clips merged with the user's winning, convert.py's default). `test_vrm_upload.py` now expects imports in the user folder; `conftest.py` points `JOTUNHEIM_USER_ROOT` at a throwaway folder. `~/jotunheimPress` untouched by the run.
 
 ### [ ] S-2: `run-podman.sh` mounts the root and moves existing imports once
 - Files: `run-podman.sh`, a test running it with a fake `podman` on `PATH`.
@@ -119,3 +120,9 @@ None.
 - Changing `compose.yaml`.
 
 ## Decided while building
+
+- **D-9: An import is renamed when its name is taken in either folder** (`baseline.vrm` →
+  `baseline-1.vrm`), not only in the user's: otherwise it would hide a bundled model of that
+  name everywhere. (Claude)
+- **D-10: `scripts/dance/convert.py` writes to the user's dance folder by default**
+  (`--out` still overrides): it is how a user adds a clip, so its default follows S-1. (Claude)
