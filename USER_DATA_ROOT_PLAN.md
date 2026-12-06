@@ -79,7 +79,7 @@ None.
 - Ticket: #167
 - Done 2026-12-06: pytest → 560 passed (11 new in test_user_files.py: resolution, container fallback, a listing creates nothing, upload to the user folder, an upload never hides a bundled name, each model listed once with the user's copy winning, traversal refused, delete with the in-use check, clips merged with the user's winning, convert.py's default). `test_vrm_upload.py` now expects imports in the user folder; `conftest.py` points `JOTUNHEIM_USER_ROOT` at a throwaway folder. `~/jotunheimPress` untouched by the run.
 
-### [ ] S-2: `run-podman.sh` mounts the root and moves existing imports once
+### [x] S-2: `run-podman.sh` mounts the root and moves existing imports once
 - Files: `run-podman.sh`, a test running it with a fake `podman` on `PATH`.
 - Values: D-6, D-7.
 - Check: with a fake podman and a tmp root: the run arguments carry the mount and variable;
@@ -87,6 +87,7 @@ None.
   named; a second run moves nothing.
 - Needs: S-1.
 - Ticket: #168
+- Done 2026-12-06: pytest → 564 passed (4 new in test_run_podman.py, the real script with a fake podman): mount and variable, `~/jotunheimPress` by default, only the root created, imports moved once, bundled and seeded models and clips stay, a clash stays and is named. Run against empty copies of this machine's `data/vrm` and `data/dance` names: it moves exactly the 5 imported models, no dance clips.
 
 ### [ ] S-3: The docs say where your files are
 - Files: `README.md` (the `data/vrm/` and `data/dance/` lines), `CLAUDE.md`, `INSTALL.md`,

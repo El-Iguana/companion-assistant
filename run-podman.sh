@@ -50,6 +50,40 @@ fi
 
 mkdir -p "$SCRIPT_DIR"/data/{auth,u,vrm}
 
+# The models you import and the dance clips you add live in the JotunheimPress user data root,
+# not in this repo: <root>/companion-assistant/{models,dance}/ (services/userdata.py).
+# Accounts, characters, sessions and memory stay in data/. The stack passes
+# JOTUNHEIM_USER_ROOT; run by hand it is ~/jotunheimPress. Only the root is made here (podman
+# can't mount a missing folder); the app makes its folders on the first import.
+USER_ROOT="${JOTUNHEIM_USER_ROOT:-$HOME/jotunheimPress}"
+mkdir -p "$USER_ROOT"
+MINE="$USER_ROOT/companion-assistant"
+
+# Once: imports an older version kept in data/ move to the user's folders. The bundled
+# models and clips stay (they are seeded into data/, marked .seeded-<name>). A name already
+# there stays in data/ and is named, never overwritten; the app still finds it there.
+move_mine() {   # $1 = data/ folder, $2 = destination, $3 = glob, $4 = bundled names
+  local src="$1" dest="$2" pat="$3" bundled=" $4 " f n moved=0
+  [[ -d "$src" ]] || return 0
+  shopt -s nullglob
+  for f in "$src"/$pat; do
+    n="$(basename "$f")"
+    [[ -f "$f" && ! -e "$src/.seeded-$n" && "$bundled" != *" $n "* ]] || continue
+    mkdir -p "$dest"
+    if [[ -e "$dest/$n" ]]; then
+      echo "!!  ${src#"$SCRIPT_DIR"/}/$n not moved: $dest already has a file by that name" >&2
+      continue
+    fi
+    mv -n "$f" "$dest/" && moved=$((moved + 1))
+  done
+  shopt -u nullglob
+  [[ "$moved" -gt 0 ]] && echo "==> Moved $moved file(s) from ${src#"$SCRIPT_DIR"/} to $dest"
+  return 0
+}
+BUNDLED_DANCE="$(cd "$SCRIPT_DIR/seed/dance" 2>/dev/null && ls -- *.json 2>/dev/null | tr '\n' ' ')"
+move_mine "$SCRIPT_DIR/data/vrm" "$MINE/models" '*.vrm' "baseline.vrm pix.vrm"
+move_mine "$SCRIPT_DIR/data/dance" "$MINE/dance" '*.json' "$BUNDLED_DANCE"
+
 # KoboldCPP by name on ai-stack's network, else on this computer.
 if podman network exists "$NETWORK"; then
   NET_ARG="--network=$NETWORK"
@@ -108,6 +142,8 @@ podman run -d \
   -e "KOBOLD_URL=${KOBOLD_URL}" \
   -e "TZ=${TZ_VAL}" \
   -v "$SCRIPT_DIR/data:/app/data:z" \
+  -v "$USER_ROOT:/root/jotunheimPress:z" \
+  -e JOTUNHEIM_USER_ROOT=/root/jotunheimPress \
   "${SEED_ARG[@]}" \
   "${PIPER_ARG[@]}" \
   "${MEDIA_ARG[@]}" \
