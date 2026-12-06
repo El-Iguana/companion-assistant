@@ -89,13 +89,14 @@ None.
 - Ticket: #168
 - Done 2026-12-06: pytest → 564 passed (4 new in test_run_podman.py, the real script with a fake podman): mount and variable, `~/jotunheimPress` by default, only the root created, imports moved once, bundled and seeded models and clips stay, a clash stays and is named. Run against empty copies of this machine's `data/vrm` and `data/dance` names: it moves exactly the 5 imported models, no dance clips.
 
-### [ ] S-3: The docs say where your files are
+### [x] S-3: The docs say where your files are
 - Files: `README.md` (the `data/vrm/` and `data/dance/` lines), `CLAUDE.md`, `INSTALL.md`,
   `docs/dance-clips.md`.
 - Check: those files name `~/jotunheimPress/companion-assistant/` for imports, and `data/` for
   accounts and the bundled files.
 - Needs: S-1, S-2.
 - Ticket: #169
+- Done 2026-12-06: README, INSTALL.md (the stack path, `run-podman.sh`, moving between installs), `docs/dance-clips.md` and CLAUDE.md (a new "The user's own files" section, the file tree) name `~/jotunheimPress/companion-assistant/` for imports; `data/vrm` and `data/dance` are left only for the bundled files. The wiki lives on GitHub, outside the repo: not changed (D-11).
 
 ### [ ] S-4: This machine runs it (moves your 5 models: ask first)
 - Release, then `stack frontend update companion-assistant` and `stack companion-assistant`.
@@ -127,3 +128,5 @@ None.
   name everywhere. (Claude)
 - **D-10: `scripts/dance/convert.py` writes to the user's dance folder by default**
   (`--out` still overrides): it is how a user adds a clip, so its default follows S-1. (Claude)
+- **D-11: The GitHub wiki isn't changed in this branch.** It isn't in the repo; any page there
+  naming `data/vrm/` for imports needs editing on GitHub after the merge. (Claude)

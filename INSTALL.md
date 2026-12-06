@@ -351,7 +351,8 @@ repository), its KoboldCPP container already runs on a network
 called `ai-net`. Either:
 
 - use `stack companion-assistant`, which runs Cantinero through `run-podman.sh` in a
-  container called `companion-assistant`, with its data in the `data/` folder. See
+  container called `companion-assistant`, with its data in the `data/` folder and the
+  models and dance clips you add in `~/jotunheimPress/companion-assistant/`. See
   ai-stack's own INSTALL.md; or
 - use compose, joining the same network. In `.env`:
 
@@ -505,6 +506,9 @@ accounts named `ADMIN`.
 install, or `stack companion-assistant` / `run-podman.sh`) into compose, do the restore
 above with `./data/.` in place of `./cantinero-backup/.`. To go the other way,
 copy `companion-assistant:/app/data/.` into `data/` while both containers are stopped.
+With `run-podman.sh`, imported models and added dance clips live outside `data/`, in
+`~/jotunheimPress/companion-assistant/models/` and `…/dance/`: copy those into the volume's
+`/app/data/vrm/` and `/app/data/dance/` too.
 
 **Reset a password** (for example, the only admin's):
 
@@ -575,7 +579,9 @@ options.) Published on `127.0.0.1` like this, it counts as a KoboldCPP on
 `127.0.0.1` for [4a](#4a-koboldcpp-natively-any-computer)'s Linux note.
 
 `run-podman.sh` is the Linux/Podman launcher that `stack companion-assistant` uses. It
-keeps the data in the `data/` folder rather than a volume, and derives `TZ`
+keeps the data in the `data/` folder rather than a volume, keeps imported models and added
+dance clips in `~/jotunheimPress/companion-assistant/` (`JOTUNHEIM_USER_ROOT`; imports an older
+version kept in `data/` move there once, when it starts), and derives `TZ`
 from the host.
 
 ---
