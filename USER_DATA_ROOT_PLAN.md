@@ -59,7 +59,7 @@ Convention: jp-parent `docs/design-user-data-root.md` (jp-parent#47). The stack 
 
 ## Open questions
 
-None.
+- **Q-1:** the model list shows the hidden `.seeded-pix.vrm` marker as an unusable model (pre-existing: `glob("*.vrm")` matches dot-files). Fix it in a follow-up? The user's call.
 
 ## Steps
 
@@ -98,13 +98,14 @@ None.
 - Ticket: #169
 - Done 2026-12-06: README, INSTALL.md (the stack path, `run-podman.sh`, moving between installs), `docs/dance-clips.md` and CLAUDE.md (a new "The user's own files" section, the file tree) name `~/jotunheimPress/companion-assistant/` for imports; `data/vrm` and `data/dance` are left only for the bundled files. The wiki lives on GitHub, outside the repo: not changed (D-11).
 
-### [ ] S-4: This machine runs it (moves your 5 models: ask first)
+### [x] S-4: This machine runs it (moves your 5 models: ask first)
 - Release, then `stack frontend update companion-assistant` and `stack companion-assistant`.
 - Check: the 5 models are in `~/jotunheimPress/companion-assistant/models/`; each card that used
   one still shows its avatar; Studio's model picker lists bundled and imported models once each.
 - Undo: move them back into `data/vrm/` and install the previous release.
 - Needs: S-1 to S-3 merged.
 - Ticket: #170
+- Done 2026-12-06: released v0.2.0 (pre-release); `stack frontend update companion-assistant` (now at 068f084), then `run-podman.sh --rebuild` (it has no build step, so the old image would have stayed). It moved the 5 imported models to `~/jotunheimPress/companion-assistant/models/` with matching SHA-256s; `baseline.vrm` and `pix.vrm` stay in `data/vrm/`. The container mounts the root with `JOTUNHEIM_USER_ROOT` set and is healthy; in it, the model list has each model once and Mira's card finds `pix_1.vrm` in the user folder. Found: the list also shows the hidden `.seeded-pix.vrm` marker as an unusable model; v0.1.0 did the same (pathlib's `*.vrm` matches dot-files), so it isn't from this change (Q-1).
 
 ## Likely failures
 
