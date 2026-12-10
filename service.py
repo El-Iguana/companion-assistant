@@ -62,6 +62,7 @@ from services import vrm  # noqa: E402
 # framing. MAX_REQUEST_BODY_BYTES in the environment still overrides it.
 REQUEST_MAX_BYTES = int(os.environ.get("MAX_REQUEST_BODY_BYTES") or vrm.MAX_BYTES + 1024 * 1024)
 from pantheon_web.login_page import LoginPageMiddleware, check_at_startup  # noqa: E402
+from pantheon_web.sign_in_failover import SignInFailover  # noqa: E402
 from pantheon_web.desktop import router as desktop_router  # noqa: E402
 from pantheon_web.media import router as media_router  # noqa: E402
 
@@ -183,6 +184,7 @@ def build_web_app():
     ))
     check_at_startup()
     application.add_middleware(LoginPageMiddleware)
+    application.add_middleware(SignInFailover)        # a failed sign-in stays on the form
     application.add_middleware(BlobImagesMiddleware)
     application.include_router(media_router)
     # Ahead of pytincture's own routes: its "/{application}" catch-all would otherwise
