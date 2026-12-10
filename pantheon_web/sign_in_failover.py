@@ -9,13 +9,15 @@ message. pytincture itself is untouched.
 The failures it covers, from pytincture 1.1:
 
 - 401: wrong name or password (``bad``)
-- 403: the form's one-time token expired or failed the origin check (``expired``), or the
-  app's authenticator refused a disabled account (``off``)
+- 403: the form's one-time token expired or failed the origin check (``expired``), the
+  app's authenticator refused a disabled account (``off``), or anything else (``error``)
 - 429: too many attempts (``wait``)
 - 503: sign-in busy, timed out or out of reach (``down``)
 - anything else, an unhandled error included (``error``)
 
-A successful sign-in passes through untouched. The message on the page is picked from a fixed list
+Only a browser's form post is redirected (its ``Accept`` names ``text/html``); a script or API
+client still gets pytincture's status and JSON. A successful sign-in passes through untouched, and
+any cookie the failed response set (the session, with its one-time token used up) is kept. The message on the page is picked from a fixed list
 by key, so nothing from the URL is ever echoed into the page.
 
 The same file is copied into each pytincture app that has password sign-in (Jotunheim Press and
@@ -58,7 +60,12 @@ def reason_for(status: int, body: bytes) -> str:
             detail = str(json.loads(body or b"{}").get("detail") or "")
         except (ValueError, AttributeError):
             detail = ""
-        return "off" if "disabled" in detail.lower() else "expired"
+        detail = detail.lower()
+        if "disabled" in detail:
+            return "off"
+        if any(word in detail for word in ("csrf", "origin validation", "fetch metadata")):
+            return "expired"
+        return "error"
     if status == 429:
         return "wait"
     if status in (502, 503, 504):
@@ -98,12 +105,16 @@ class SignInFailover:
             await self.app(scope, receive, send)
             return
         path = scope.get("path", "")
-        if scope.get("method") == "POST" and path.endswith(SIGN_IN_PATH):
+        if scope.get("method") == "POST" and path.endswith(SIGN_IN_PATH) and self._from_browser(scope):
             await self._sign_in(scope, receive, send, path)
-        elif scope.get("method") in ("GET", "HEAD") and path.endswith(LOGIN_PATH) and self._key(scope):
+        elif scope.get("method") == "GET" and path.endswith(LOGIN_PATH) and self._key(scope):
             await self._login_page(scope, receive, send)
         else:
             await self.app(scope, receive, send)
+
+    @staticmethod
+    def _from_browser(scope) -> bool:
+        return any(k.lower() == b"accept" and b"text/html" in v.lower() for k, v in scope.get("headers", []))
 
     @staticmethod
     def _key(scope) -> str:
@@ -138,6 +149,7 @@ class SignInFailover:
         if failed is None:
             return
         reason = reason_for(failed["status"], b"".join(body))
+        cookies = [(k, v) for k, v in failed.get("headers", []) if k.lower() == b"set-cookie"]
         location = path[: -len(SIGN_IN_PATH)] + LOGIN_PATH + "?e=" + reason
         await send({
             "type": "http.response.start",
@@ -146,6 +158,7 @@ class SignInFailover:
                 (b"location", location.encode("latin-1")),
                 (b"content-length", b"0"),
                 (b"cache-control", b"no-store"),
+                *cookies,
             ],
         })
         await send({"type": "http.response.body", "body": b"", "more_body": False})
